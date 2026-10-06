@@ -1,813 +1,329 @@
-import React, { useState, useEffect } from "react";
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity,
-  ScrollView, SafeAreaView, StatusBar, ActivityIndicator,
-  Modal, TextInput
-} from "react-native";
-import { useRouter } from "expo-router";
-import Toast from "react-native-toast-message";
-import { Picker } from "@react-native-picker/picker";
-import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
-
-import { getUserSession } from "../../src/storage/AuthStorage";
-import { getReceptionistByAccountId, ReceptionistResponse, createReceptionistProfile, updateReceptionistProfile } from "../../src/services/ReceptionistService";
-import { getAllHospitals, HospitalResponse } from "../../src/services/HospitalService";
-import { getDepartmentsByHospital, DepartmentResponse } from "../../src/services/DepartmentService";
-import { getAllDoctors, DoctorResponse } from "../../src/services/DoctorService";
-import { getAllPatients, PatientResponse } from "../../src/services/PatientService";
-import { getTodayQueueByDoctor, QueueResponse, checkIn } from "../../src/services/QueueService";
-import { createAppointment, getTodayAppointments, AppointmentResponse, deleteAppointment } from "../../src/services/AppointmentService";
-import CustomInput from "../../src/components/inputs/CustomInput";
-import PrimaryButton from "../../src/components/buttons/PrimaryButton";
+  Alert,
+  Image,
+  RefreshControl,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ReceptionistService } from '../../src/services/ReceptionistService';
+import { clearAuth } from '../../src/storage/AuthStorage';
 
 export default function ReceptionistHomeScreen() {
   const router = useRouter();
+  const { width: windowWidth } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
 
-  const [sessionUser, setSessionUser] = useState<any>(null);
-  const [profile, setProfile] = useState<ReceptionistResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [profile, setProfile] = useState<any>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const [needsProfile, setNeedsProfile] = useState(false);
-  const [savingProfile, setSavingProfile] = useState(false);
-  const [hospitals, setHospitals] = useState<HospitalResponse[]>([]);
-  const [departments, setDepartments] = useState<DepartmentResponse[]>([]);
-
-  const [selectedHospitalIdProfile, setSelectedHospitalIdProfile] = useState("");
-  const [selectedDepartmentIdProfile, setSelectedDepartmentIdProfile] = useState("");
-  const [employeeCode, setEmployeeCode] = useState("");
-  const [shift, setShift] = useState("MORNING");
-  const [joiningDate, setJoiningDate] = useState("");
-
-  const [doctors, setDoctors] = useState<DoctorResponse[]>([]);
-  const [patients, setPatients] = useState<PatientResponse[]>([]);
-  const [selectedDoctorId, setSelectedDoctorId] = useState("");
-  const [selectedDoctorQueue, setSelectedDoctorQueue] = useState<QueueResponse[]>([]);
-  const [todayAppointments, setTodayAppointments] = useState<AppointmentResponse[]>([]);
-
-  const [showBookingModal, setShowBookingModal] = useState(false);
-  const [bookingPatientId, setBookingPatientId] = useState("");
-  const [bookingDoctorId, setBookingDoctorId] = useState("");
-  const [bookingDate, setBookingDate] = useState("");
-  const [bookingTime, setBookingTime] = useState("");
-  const [bookingReason, setBookingReason] = useState("");
-  const [appointmentType, setAppointmentType] = useState("WALK_IN");
-  const [bookingLoading, setBookingLoading] = useState(false);
-
-  // Edit profile state
-  const [showEditModal, setShowEditModal] = useState(false);
-  const [editEmployeeCode, setEditEmployeeCode] = useState("");
-  const [editShift, setEditShift] = useState("MORNING");
-  const [editJoiningDate, setEditJoiningDate] = useState("");
-  const [editHospitalId, setEditHospitalId] = useState("");
-  const [editDepartmentId, setEditDepartmentId] = useState("");
-  const [editDepartments, setEditDepartments] = useState<DepartmentResponse[]>([]);
-  const [savingEdit, setSavingEdit] = useState(false);
-  const [cancellingApptId, setCancellingApptId] = useState<string | null>(null);
-
-  const handleLogout = () => {
-    router.push("/logout?role=receptionist");
-  };
-
-  const loadData = async () => {
+  const loadProfile = async () => {
     try {
-      setLoading(true);
-      const session = await getUserSession();
-      setSessionUser(session);
-
-      if (session?.id) {
-        try {
-          const foundProfile = await getReceptionistByAccountId(session.id);
-          setProfile(foundProfile);
-          setNeedsProfile(false);
-        } catch (err: any) {
-          if (err?.response?.status === 404) {
-            setNeedsProfile(true);
-            const data = await getAllHospitals();
-            setHospitals(data.content);
-            if (data.content.length > 0) {
-              setSelectedHospitalIdProfile(data.content[0].id);
-            }
-          } else {
-            throw err;
-          }
-        }
-      }
-
-      const docList = await getAllDoctors();
-      setDoctors(docList.content);
-
-      const patList = await getAllPatients();
-      setPatients(patList);
-
-      if (docList.content.length > 0) {
-        setSelectedDoctorId(docList.content[0].id);
-        const q = await getTodayQueueByDoctor(docList.content[0].id);
-        setSelectedDoctorQueue(q);
-      }
-
-      const appts = await getTodayAppointments();
-      setTodayAppointments(appts);
-    } catch (err: any) {
-      Toast.show({
-        type: "error",
-        text1: "Error loading reception workspace",
-        text2: err?.message || "Failed to fetch directory details",
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDoctorChange = async (doctorId: string) => {
-    setSelectedDoctorId(doctorId);
-    if (!doctorId) {
-      setSelectedDoctorQueue([]);
-      return;
-    }
-    try {
-      const q = await getTodayQueueByDoctor(doctorId);
-      setSelectedDoctorQueue(q);
-    } catch {
-      setSelectedDoctorQueue([]);
-    }
-  };
-
-  const handleCheckIn = async (appointmentId: string) => {
-    try {
-      setLoading(true);
-      await checkIn({ appointmentId });
-      Toast.show({
-        type: "success",
-        text1: "Check-in Successful",
-        text2: "Patient added to the waiting queue.",
-      });
-      // Refresh data
-      const appts = await getTodayAppointments();
-      setTodayAppointments(appts);
-      if (selectedDoctorId) {
-        const q = await getTodayQueueByDoctor(selectedDoctorId);
-        setSelectedDoctorQueue(q);
-      }
+      const data = await ReceptionistService.getCurrentReceptionistProfile();
+      setProfile(data);
     } catch (error: any) {
-      Toast.show({
-        type: "error",
-        text1: "Check-in Failed",
-        text2: error.response?.data?.message || error.message || "Failed to check in.",
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleCreateAppointment = async () => {
-    if (!bookingPatientId) {
-      Toast.show({ type: "error", text1: "Validation Error", text2: "Please select a patient." });
-      return;
-    }
-    if (!bookingDoctorId) {
-      Toast.show({ type: "error", text1: "Validation Error", text2: "Please select a doctor." });
-      return;
-    }
-    if (!bookingDate) {
-      Toast.show({ type: "error", text1: "Validation Error", text2: "Please select an appointment date." });
-      return;
-    }
-    if (!bookingTime) {
-      Toast.show({ type: "error", text1: "Validation Error", text2: "Please select an appointment time." });
-      return;
-    }
-
-    try {
-      setBookingLoading(true);
-      const selectedDoc = doctors.find(d => d.id === bookingDoctorId);
-
-      let dateFormatted = bookingDate;
-      if (bookingDate.includes("-")) {
-        const parts = bookingDate.split("-");
-        if (parts.length === 3) {
-          const y = parts[0];
-          const m = parts[1].padStart(2, "0");
-          const d = parts[2].padStart(2, "0");
-          dateFormatted = `${y}-${m}-${d}`;
-        }
+      if (error?.response?.status === 404) {
+        Alert.alert(
+          "Profile Missing",
+          "No receptionist profile found for this account. Please complete registration.",
+          [
+            {
+              text: "Register Now",
+              onPress: () => router.replace("/receptionist/register" as any),
+            },
+          ]
+        );
+      } else {
+        console.error("Failed to load receptionist profile:", error);
       }
-
-      let timeFormatted = bookingTime;
-      if (bookingTime.includes(":")) {
-        const parts = bookingTime.split(":");
-        if (parts.length >= 2) {
-          const h = parts[0].padStart(2, "0");
-          const m = parts[1].padStart(2, "0");
-          timeFormatted = `${h}:${m}`;
-        }
-      }
-
-      await createAppointment({
-        patientId: bookingPatientId,
-        doctorId: bookingDoctorId,
-        hospitalId: selectedDoc?.hospitalId || profile?.hospitalId || undefined,
-        departmentId: selectedDoc?.departmentId || profile?.departmentId || undefined,
-        appointmentDate: dateFormatted,
-        appointmentTime: timeFormatted,
-        appointmentType: appointmentType,
-        remarks: bookingReason,
-      });
-
-      Toast.show({
-        type: "success",
-        text1: "Appointment Scheduled",
-        text2: "Walk-in appointment registered successfully!",
-      });
-
-      setShowBookingModal(false);
-      setBookingPatientId("");
-      setBookingDoctorId("");
-      setBookingDate("");
-      setBookingTime("");
-      setBookingReason("");
-
-      if (selectedDoctorId) {
-        handleDoctorChange(selectedDoctorId);
-      }
-    } catch (error: any) {
-      console.error(error);
-      const errorMsg = error.response?.data?.message || error.response?.data?.error || error.message || "Failed to schedule appointment.";
-      Toast.show({
-        type: "error",
-        text1: "Booking Failed",
-        text2: errorMsg,
-      });
-    } finally {
-      setBookingLoading(false);
     }
   };
 
   useEffect(() => {
-    loadData();
+    loadProfile();
   }, []);
 
-  useEffect(() => {
-    const fetchDepts = async () => {
-      if (selectedHospitalIdProfile) {
-        try {
-          const depts = await getDepartmentsByHospital(selectedHospitalIdProfile);
-          setDepartments(depts);
-          if (depts.length > 0) {
-            setSelectedDepartmentIdProfile(depts[0].id);
-          } else {
-            setSelectedDepartmentIdProfile("");
-          }
-        } catch (err) {
-          console.error(err);
-        }
-      }
-    };
-    fetchDepts();
-  }, [selectedHospitalIdProfile]);
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await loadProfile();
+    setRefreshing(false);
+  };
 
-  const handleSaveProfile = async () => {
+  const handleLogout = async () => {
     try {
-      setSavingProfile(true);
-      if (!selectedHospitalIdProfile) {
-        Toast.show({ type: "error", text1: "Validation Error", text2: "Please select a hospital." });
-        return;
-      }
-      if (!selectedDepartmentIdProfile) {
-        Toast.show({ type: "error", text1: "Validation Error", text2: "Please select a department." });
-        return;
-      }
-      if (!employeeCode || !employeeCode.trim()) {
-        Toast.show({ type: "error", text1: "Validation Error", text2: "Please enter your employee code." });
-        return;
-      }
-      if (!joiningDate || !joiningDate.trim()) {
-        Toast.show({ type: "error", text1: "Validation Error", text2: "Please enter your joining date." });
-        return;
-      }
-      let dateFormatted = joiningDate.trim();
-      if (dateFormatted.includes("-")) {
-        const parts = dateFormatted.split("-");
-        if (parts.length === 3) {
-          const y = parts[0];
-          const m = parts[1].padStart(2, "0");
-          const d = parts[2].padStart(2, "0");
-          dateFormatted = `${y}-${m}-${d}`;
-        }
-      }
-
-      await createReceptionistProfile({
-        accountId: sessionUser.id,
-        hospitalId: selectedHospitalIdProfile || undefined,
-        departmentId: selectedDepartmentIdProfile || undefined,
-        employeeCode: employeeCode.trim(),
-        shift: shift,
-        joiningDate: dateFormatted,
-      });
-      Toast.show({ type: "success", text1: "Profile Completed!" });
-      loadData();
-    } catch (err: any) {
-      Toast.show({ type: "error", text1: "Error Saving Profile", text2: err?.message || "Please try again." });
-    } finally {
-      setSavingProfile(false);
+      await clearAuth();
+    } catch (e) {
+      console.warn("Error during logout clearAuth:", e);
     }
+    router.replace("/login" as any);
   };
 
-  const openEditModal = async () => {
-    if (!profile) return;
-    setEditEmployeeCode(profile.employeeCode || "");
-    setEditShift(profile.shift || "MORNING");
-    setEditJoiningDate(profile.joiningDate || "");
-    setEditHospitalId(profile.hospitalId || "");
-    const allHospitals = await getAllHospitals();
-    setHospitals(allHospitals.content);
-    if (profile.hospitalId) {
-      try {
-        const depts = await getDepartmentsByHospital(profile.hospitalId);
-        setEditDepartments(depts);
-        setEditDepartmentId(profile.departmentId || (depts.length > 0 ? depts[0].id : ""));
-      } catch { }
-    }
-    setShowEditModal(true);
-  };
-
-  const handleEditProfile = async () => {
-    if (!profile) return;
-    if (!editEmployeeCode.trim()) { Toast.show({ type: "error", text1: "Validation", text2: "Employee code is required." }); return; }
-    try {
-      setSavingEdit(true);
-      let dateFormatted = editJoiningDate.trim();
-      if (dateFormatted.includes("-")) {
-        const parts = dateFormatted.split("-");
-        if (parts.length === 3) {
-          dateFormatted = `${parts[0]}-${parts[1].padStart(2, "0")}-${parts[2].padStart(2, "0")}`;
-        }
-      }
-      await updateReceptionistProfile(profile.id, {
-        accountId: sessionUser.id,
-        hospitalId: editHospitalId || profile.hospitalId,
-        departmentId: editDepartmentId || profile.departmentId,
-        employeeCode: editEmployeeCode.trim(),
-        shift: editShift,
-        joiningDate: dateFormatted || profile.joiningDate,
-      });
-      Toast.show({ type: "success", text1: "Profile Updated!" });
-      setShowEditModal(false);
-      loadData();
-    } catch (err: any) {
-      Toast.show({ type: "error", text1: "Update Failed", text2: err?.response?.data?.message || err?.message || "Please try again." });
-    } finally { setSavingEdit(false); }
-  };
-
-  const handleCancelAppointment = async (apptId: string) => {
-    try {
-      setCancellingApptId(apptId);
-      await deleteAppointment(apptId);
-      Toast.show({ type: "success", text1: "Appointment Cancelled" });
-      const appts = await getTodayAppointments();
-      setTodayAppointments(appts);
-    } catch (err: any) {
-      Toast.show({ type: "error", text1: "Cancel Failed", text2: err?.response?.data?.message || err?.message || "Failed to cancel." });
-    } finally { setCancellingApptId(null); }
-  };
-
-  if (loading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#C4B5FD" />
-      </View>
-    );
-  }
+  // Responsive Grid Calculation
+  const isCompact = windowWidth < 360;
+  const isTablet = windowWidth >= 680;
+  const actionCardWidth = isCompact ? "100%" : isTablet ? "23.5%" : "48%";
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#F8FAFC" />
-      <LinearGradient
-        colors={["#F8FAFC", "#F1F5F9", "#F3E8FF"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.gradientContainer}
+    <SafeAreaView style={styles.safeArea}>
+      {/* Header */}
+      <View style={styles.header}>
+        <Text style={styles.headerTitle} numberOfLines={1}>HealthNexus</Text>
+        <View style={styles.headerRight}>
+          <TouchableOpacity
+            style={styles.iconBtn}
+            onPress={() => router.push('/patient/notifications' as any)}
+          >
+            <Ionicons name="notifications-outline" size={22} color="#333" />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} activeOpacity={0.7}>
+            <Ionicons name="log-out-outline" size={18} color="#dc2626" />
+            <Text style={styles.logoutText}>Logout</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: 80 + insets.bottom },
+        ]}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        showsVerticalScrollIndicator={false}
       >
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-
-          <View style={styles.header}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 16 }}>
-              <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn}>
-                <Ionicons name="arrow-back" size={20} color="#64748B" />
-              </TouchableOpacity>
-              <TouchableOpacity onPress={loadData} style={styles.iconBtn}>
-                <Ionicons name="refresh" size={20} color="#64748B" />
-              </TouchableOpacity>
-            </View>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", width: "100%" }}>
-              <View style={styles.headerInfo}>
-                <Text style={styles.portalBadge}>📋 RECEPTION DESK</Text>
-                <Text style={styles.welcomeTitle}>
-                  {profile ? `${profile.accountName} 📋` : "Receptionist 👋"}
-                </Text>
-                <Text style={styles.userEmail}>{sessionUser?.email || "reception@healthnexus.com"}</Text>
-                {profile && (
-                  <View style={styles.profileMeta}>
-                    <Text style={styles.metaText}>Emp Code: {profile.employeeCode}</Text>
-                    <Text style={styles.metaText}>{profile.hospitalName}</Text>
-                    <Text style={styles.metaText}>{profile.departmentName}</Text>
-                  </View>
-                )}
+        {/* Profile Card */}
+        <View style={styles.profileCard}>
+          <View style={styles.avatarContainer}>
+            {profile?.profileImageUrl ? (
+              <Image source={{ uri: profile.profileImageUrl }} style={styles.avatar} />
+            ) : (
+              <View style={[styles.avatar, styles.defaultAvatar]}>
+                <Ionicons name="person" size={28} color="#0284c7" />
               </View>
-              <View style={{ alignItems: "flex-end", gap: 8 }}>
-                {profile && (
-                  <TouchableOpacity style={styles.editProfileBtn} onPress={openEditModal}>
-                    <Ionicons name="create-outline" size={14} color="#0F172A" />
-                    <Text style={styles.editProfileText}>Edit Profile</Text>
-                  </TouchableOpacity>
-                )}
-                <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} activeOpacity={0.8}>
-                  <Ionicons name="log-out-outline" size={16} color="#EF4444" />
-                </TouchableOpacity>
-              </View>
-            </View>
+            )}
+            <View style={styles.onlineIndicator} />
           </View>
-
-          {needsProfile ? (
-            <View style={styles.formCard}>
-              <Text style={styles.sectionTitle}>Complete Your Profile</Text>
-              <Text style={[styles.emptyText, { marginBottom: 16 }]}>Please fill in your professional details to proceed.</Text>
-
-              <View style={{ marginBottom: 16 }}>
-                <Text style={styles.fieldLabel}>Select Hospital *</Text>
-                <View style={styles.pickerWrapper}>
-                  <Picker selectedValue={selectedHospitalIdProfile} onValueChange={setSelectedHospitalIdProfile} dropdownIconColor="#64748B" style={{ color: "#0F172A", height: 50, borderWidth: 0, backgroundColor: "transparent", outlineStyle: 'none' } as any}>
-                    <Picker.Item label="-- Select Hospital --" value="" color="#64748B" />
-                    {hospitals.map(h => <Picker.Item key={h.id} label={h.hospitalName} value={h.id} color="#0F172A" />)}
-                  </Picker>
-                </View>
-              </View>
-
-              <View style={{ marginBottom: 16 }}>
-                <Text style={styles.fieldLabel}>Select Department *</Text>
-                <View style={styles.pickerWrapper}>
-                  <Picker selectedValue={selectedDepartmentIdProfile} onValueChange={setSelectedDepartmentIdProfile} dropdownIconColor="#64748B" style={{ color: "#0F172A", height: 50, borderWidth: 0, backgroundColor: "transparent", outlineStyle: 'none' } as any}>
-                    <Picker.Item label="-- Select Department --" value="" color="#64748B" />
-                    {departments.map(d => <Picker.Item key={d.id} label={d.departmentName} value={d.id} color="#0F172A" />)}
-                  </Picker>
-                </View>
-              </View>
-
-              <CustomInput label="Employee Code *" placeholder="e.g. REC-101" value={employeeCode} onChangeText={setEmployeeCode} maxLength={20} darkTheme={true} />
-
-              <View style={{ marginBottom: 16 }}>
-                <Text style={styles.fieldLabel}>Shift *</Text>
-                <View style={styles.pickerWrapper}>
-                  <Picker selectedValue={shift} onValueChange={setShift} dropdownIconColor="#64748B" style={{ color: "#0F172A", height: 50, borderWidth: 0, backgroundColor: "transparent", outlineStyle: 'none' } as any}>
-                    <Picker.Item label="Morning" value="MORNING" color="#0F172A" />
-                    <Picker.Item label="Evening" value="EVENING" color="#0F172A" />
-                    <Picker.Item label="Night" value="NIGHT" color="#0F172A" />
-                  </Picker>
-                </View>
-              </View>
-
-              <CustomInput label="Joining Date *" value={joiningDate} onChangeText={setJoiningDate} darkTheme={true} {...{ type: "date" } as any} />
-
-              <PrimaryButton title="Save Profile" onPress={handleSaveProfile} loading={savingProfile} style={{ marginTop: 20, backgroundColor: "#8B5CF6" }} />
-            </View>
-          ) : (
-            <>
-              <TouchableOpacity
-                style={styles.bookWalkinBtn}
-                onPress={() => setShowBookingModal(true)}
-                activeOpacity={0.85}
-              >
-                <Text style={styles.bookWalkinBtnText}>➕ Book Walk-in Appointment</Text>
-              </TouchableOpacity>
-
-              <View style={styles.sectionCard}>
-                <Text style={styles.sectionTitle}>Today{"'"}s Scheduled Appointments</Text>
-                {todayAppointments.filter(a => a.appointmentStatus === "SCHEDULED").length === 0 ? (
-                  <View style={styles.emptyCard}>
-                    <Text style={styles.emptyText}>No appointments pending check-in.</Text>
-                  </View>
-                ) : (
-                  <View style={styles.queueList}>
-                    {todayAppointments.filter(a => a.appointmentStatus === "SCHEDULED").map(appt => (
-                      <View key={appt.id} style={styles.queueCard}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.apptNum}>Patient ID: {appt.patientId}</Text>
-                          <Text style={{ fontSize: 13, color: "#64748B", marginTop: 4 }}>
-                            Time: {appt.appointmentTime} | Type: {appt.appointmentType}
-                          </Text>
-                        </View>
-                        <View style={{ flexDirection: "row", gap: 8 }}>
-                          <TouchableOpacity
-                            style={[styles.editProfileBtn, { backgroundColor: "rgba(220, 38, 38, 0.1)", borderColor: "rgba(220, 38, 38, 0.3)" }]}
-                            onPress={() => handleCancelAppointment(appt.id)}
-                            disabled={cancellingApptId === appt.id}
-                          >
-                            {cancellingApptId === appt.id ? (
-                              <ActivityIndicator size="small" color="#DC2626" />
-                            ) : (
-                              <Text style={[styles.editProfileText, { color: "#DC2626" }]}>Cancel</Text>
-                            )}
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={[styles.editProfileBtn, { backgroundColor: "rgba(13, 110, 253, 0.1)", borderColor: "rgba(13, 110, 253, 0.3)" }]}
-                            onPress={() => handleCheckIn(appt.id)}
-                            disabled={loading}
-                          >
-                            <Text style={[styles.editProfileText, { color: "#0D6EFD" }]}>Check In</Text>
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-                    ))}
-                  </View>
-                )}
-              </View>
-
-              <View style={styles.sectionCard}>
-                <Text style={styles.sectionTitle}>Doctor Queue Monitoring</Text>
-
-                <View style={{ marginBottom: 16 }}>
-                  <Text style={styles.fieldLabel}>Select Doctor to View Today{"'"}s Live Queue</Text>
-                  <View style={styles.pickerWrapper}>
-                    <Picker
-                      selectedValue={selectedDoctorId}
-                      onValueChange={(val: any) => handleDoctorChange(val)}
-                      dropdownIconColor="#64748B"
-                      style={{ color: "#0F172A", height: 50, borderWidth: 0, backgroundColor: "transparent", outlineStyle: 'none' } as any}
-                    >
-                      {doctors.map(d => (
-                        <Picker.Item key={d.id} label={`Dr. ${d.accountName} (${d.specialization})`} value={d.id} color="#0F172A" />
-                      ))}
-                    </Picker>
-                  </View>
-                </View>
-
-                <View style={styles.queueHeaderRow}>
-                  <Text style={styles.queueHeaderTitle}>Active Queue ({selectedDoctorQueue.length})</Text>
-                </View>
-
-                {selectedDoctorQueue.length === 0 ? (
-                  <View style={styles.emptyCard}>
-                    <Text style={styles.emptyText}>No patient tokens generated for this doctor today.</Text>
-                  </View>
-                ) : (
-                  <View style={styles.queueList}>
-                    {selectedDoctorQueue.map(item => (
-                      <View key={item.id} style={styles.queueCard}>
-                        <View style={styles.tokenBox}>
-                          <Text style={styles.tokenNum}>{item.tokenNumber}</Text>
-                          <Text style={styles.queueNum}>#{item.queueNumber}</Text>
-                        </View>
-                        <View style={styles.tokenMeta}>
-                          <Text style={styles.apptNum}>Appt: {item.appointmentNumber}</Text>
-                          <Text style={styles.statusBadge}>{item.queueStatus}</Text>
-                        </View>
-                      </View>
-                    ))}
-                  </View>
-                )}
-              </View>
-            </>
-          )}
-
-        </ScrollView>
-
-        <Modal
-          visible={showBookingModal}
-          transparent={true}
-          animationType="fade"
-          onRequestClose={() => setShowBookingModal(false)}
-        >
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalContainer}>
-              <View style={styles.modalHeaderRow}>
-                <Text style={styles.modalTitle}>Book Walk-in Appointment</Text>
-                <TouchableOpacity
-                  onPress={() => setShowBookingModal(false)}
-                  style={styles.modalCloseIconBtn}
-                >
-                  <Ionicons name="close" size={20} color="#64748B" />
-                </TouchableOpacity>
-              </View>
-              <Text style={styles.modalSubtitle}>Register a walk-in patient consultation slot.</Text>
-
-              <View style={{ marginBottom: 16 }}>
-                <Text style={styles.fieldLabel}>Select Patient *</Text>
-                <View style={styles.pickerWrapper}>
-                  <Picker
-                    selectedValue={bookingPatientId}
-                    onValueChange={(val: any) => setBookingPatientId(val)}
-                    dropdownIconColor="#64748B"
-                    style={{ color: "#0F172A", height: 50, borderWidth: 0, backgroundColor: "transparent", outlineStyle: 'none' } as any}
-                  >
-                    <Picker.Item label="-- Select Patient --" value="" color="#64748B" />
-                    {patients.map(p => (
-                      <Picker.Item key={p.id} label={`${p.accountName} (Code: ${p.patientCode})`} value={p.id} color="#0F172A" />
-                    ))}
-                  </Picker>
-                </View>
-              </View>
-
-              <View style={{ marginBottom: 16 }}>
-                <Text style={styles.fieldLabel}>Select Doctor *</Text>
-                <View style={styles.pickerWrapper}>
-                  <Picker
-                    selectedValue={bookingDoctorId}
-                    onValueChange={(val: any) => setBookingDoctorId(val)}
-                    dropdownIconColor="#64748B"
-                    style={{ color: "#0F172A", height: 50, borderWidth: 0, backgroundColor: "transparent", outlineStyle: 'none' } as any}
-                  >
-                    <Picker.Item label="-- Select Doctor --" value="" color="#64748B" />
-                    {doctors.map(d => (
-                      <Picker.Item key={d.id} label={`Dr. ${d.accountName} (${d.specialization})`} value={d.id} color="#0F172A" />
-                    ))}
-                  </Picker>
-                </View>
-              </View>
-
-              <CustomInput
-                label="Appointment Date *"
-                value={bookingDate}
-                onChangeText={setBookingDate}
-                darkTheme={true}
-                {...{ type: "date" } as any}
-              />
-
-              <CustomInput
-                label="Appointment Time *"
-                value={bookingTime}
-                onChangeText={setBookingTime}
-                darkTheme={true}
-                {...{ type: "time" } as any}
-              />
-
-              <CustomInput
-                label="Reason for Visit"
-                placeholder="e.g. Regular Checkup / Fever"
-                value={bookingReason}
-                onChangeText={setBookingReason}
-                darkTheme={true}
-              />
-
-              <View style={{ marginBottom: 16 }}>
-                <Text style={styles.fieldLabel}>Appointment Type *</Text>
-                <View style={styles.pickerWrapper}>
-                  <Picker
-                    selectedValue={appointmentType}
-                    onValueChange={(val: any) => setAppointmentType(val)}
-                    dropdownIconColor="#64748B"
-                    style={{ color: "#0F172A", height: 50, borderWidth: 0, backgroundColor: "transparent", outlineStyle: 'none' } as any}
-                  >
-                    <Picker.Item label="Walk-In" value="WALK_IN" color="#0F172A" />
-                    <Picker.Item label="Online" value="ONLINE" color="#0F172A" />
-                  </Picker>
-                </View>
-              </View>
-
-              <View style={styles.modalButtonRow}>
-                <TouchableOpacity
-                  style={styles.modalCancelBtn}
-                  onPress={() => setShowBookingModal(false)}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.modalCancelText}>Cancel</Text>
-                </TouchableOpacity>
-
-                <PrimaryButton
-                  title="Book Appointment"
-                  onPress={handleCreateAppointment}
-                  loading={bookingLoading}
-                  style={styles.modalSubmitBtn}
-                />
-              </View>
-            </View>
+          <View style={styles.profileInfo}>
+            <Text style={styles.welcomeText}>Good Morning,</Text>
+            <Text style={styles.nameText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+              {profile?.fullName || profile?.username || 'Receptionist'}
+            </Text>
+            <Text style={styles.roleText} numberOfLines={1}>
+              Receptionist • {profile?.hospitalName || 'Facility'}
+            </Text>
           </View>
-        </Modal>
+        </View>
 
-        {/* Edit Profile Modal */}
-        <Modal visible={showEditModal} transparent={true} animationType="slide" onRequestClose={() => setShowEditModal(false)}>
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalContainer}>
-              <View style={styles.modalHeaderRow}>
-                <Text style={styles.modalTitle}>Edit Profile</Text>
-                <TouchableOpacity onPress={() => setShowEditModal(false)} style={styles.modalCloseIconBtn}>
-                  <Ionicons name="close" size={20} color="#64748B" />
-                </TouchableOpacity>
-              </View>
+        {/* Quick Actions Grid */}
+        <View style={styles.quickActionsGrid}>
+          <TouchableOpacity
+            style={[styles.actionCard, { width: actionCardWidth }]}
+            onPress={() => router.push('/receptionist/appointments' as any)}
+            activeOpacity={0.7}
+          >
+            <MaterialCommunityIcons name="calendar-clock" size={26} color="#0284c7" />
+            <Text style={styles.actionText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+              Appointments
+            </Text>
+          </TouchableOpacity>
 
-              <ScrollView style={{ maxHeight: 500, marginTop: 10 }}>
-                <View style={{ marginBottom: 16 }}>
-                  <Text style={styles.fieldLabel}>Hospital</Text>
-                  <View style={styles.pickerWrapper}>
-                    <Picker selectedValue={editHospitalId} onValueChange={(val) => { setEditHospitalId(val); getDepartmentsByHospital(val).then(d => { setEditDepartments(d); setEditDepartmentId(d.length > 0 ? d[0].id : ""); }).catch(() => { }); }} style={{ height: 50, borderWidth: 0, outlineStyle: 'none' } as any}>
-                      <Picker.Item label="-- Select Hospital --" value="" />
-                      {hospitals.map(h => <Picker.Item key={h.id} label={h.hospitalName} value={h.id} />)}
-                    </Picker>
-                  </View>
-                </View>
+          <TouchableOpacity
+            style={[styles.actionCard, { width: actionCardWidth }]}
+            onPress={() => router.push('/receptionist/queue' as any)}
+            activeOpacity={0.7}
+          >
+            <MaterialCommunityIcons name="format-list-numbered" size={26} color="#0284c7" />
+            <Text style={styles.actionText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+              Queue
+            </Text>
+          </TouchableOpacity>
 
-                <View style={{ marginBottom: 16 }}>
-                  <Text style={styles.fieldLabel}>Department</Text>
-                  <View style={styles.pickerWrapper}>
-                    <Picker selectedValue={editDepartmentId} onValueChange={setEditDepartmentId} style={{ height: 50, borderWidth: 0, outlineStyle: 'none' } as any}>
-                      <Picker.Item label="-- Select Department --" value="" />
-                      {editDepartments.map(d => <Picker.Item key={d.id} label={d.departmentName} value={d.id} />)}
-                    </Picker>
-                  </View>
-                </View>
+          <TouchableOpacity
+            style={[styles.actionCard, { width: actionCardWidth }]}
+            onPress={() => router.push('/receptionist/check-in' as any)}
+            activeOpacity={0.7}
+          >
+            <MaterialCommunityIcons name="account-check" size={26} color="#0284c7" />
+            <Text style={styles.actionText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+              Check-In
+            </Text>
+          </TouchableOpacity>
 
-                <CustomInput label="Employee Code *" value={editEmployeeCode} onChangeText={setEditEmployeeCode} />
+          <TouchableOpacity
+            style={[styles.actionCard, { width: actionCardWidth }]}
+            onPress={() => router.push('/receptionist/edit-profile' as any)}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="person-outline" size={26} color="#0284c7" />
+            <Text style={styles.actionText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+              Profile
+            </Text>
+          </TouchableOpacity>
+        </View>
 
-                <View style={{ marginBottom: 16 }}>
-                  <Text style={styles.fieldLabel}>Shift</Text>
-                  <View style={styles.pickerWrapper}>
-                    <Picker selectedValue={editShift} onValueChange={setEditShift} style={{ height: 50, borderWidth: 0, outlineStyle: 'none' } as any}>
-                      <Picker.Item label="Morning" value="MORNING" />
-                      <Picker.Item label="Evening" value="EVENING" />
-                      <Picker.Item label="Night" value="NIGHT" />
-                    </Picker>
-                  </View>
-                </View>
-
-                <CustomInput label="Joining Date" value={editJoiningDate} onChangeText={setEditJoiningDate} {...{ type: "date" } as any} />
-
-                <View style={styles.modalButtonRow}>
-                  <TouchableOpacity onPress={() => setShowEditModal(false)} style={styles.modalCancelBtn}>
-                    <Text style={styles.modalCancelText}>Cancel</Text>
-                  </TouchableOpacity>
-                  <PrimaryButton title="Save Changes" onPress={handleEditProfile} loading={savingEdit} style={{ paddingHorizontal: 20 }} />
-                </View>
-              </ScrollView>
+        {/* Profile Completion Warning */}
+        {profile && profile.isProfileComplete === false && (
+          <TouchableOpacity
+            style={styles.completeProfileBanner}
+            onPress={() => router.push('/receptionist/edit-profile' as any)}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="alert-circle-outline" size={22} color="#b45309" />
+            <View style={styles.completeProfileTextContainer}>
+              <Text style={styles.completeProfileTitle} numberOfLines={1}>Complete Your Profile</Text>
+              <Text style={styles.completeProfileSubtitle} numberOfLines={2}>Tap to finish your staff credentials setup.</Text>
             </View>
-          </View>
-        </Modal>
-      </LinearGradient>
+            <Ionicons name="chevron-forward" size={18} color="#b45309" />
+          </TouchableOpacity>
+        )}
+
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle} numberOfLines={1}>Today's Operations</Text>
+        </View>
+        <View style={styles.placeholderBox}>
+          <Text style={styles.placeholderText}>Queue active and synchronized with hospital database.</Text>
+        </View>
+      </ScrollView>
+
+      {/* Fixed Bottom Navigation Bar */}
+      <View style={[styles.bottomNav, { paddingBottom: Math.max(insets.bottom, 4), height: 60 + Math.max(insets.bottom, 0) }]}>
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/home' as any)}>
+          <Ionicons name="home" size={22} color="#0284c7" />
+          <Text style={[styles.navText, styles.activeNavText]}>Home</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/appointments' as any)}>
+          <Ionicons name="calendar-outline" size={22} color="#64748b" />
+          <Text style={styles.navText}>Appointments</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/patients' as any)}>
+          <Ionicons name="people-outline" size={22} color="#64748b" />
+          <Text style={styles.navText}>Patients</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/more' as any)}>
+          <Ionicons name="menu" size={22} color="#64748b" />
+          <Text style={styles.navText}>More</Text>
+        </TouchableOpacity>
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F8FAFC", overflow: "hidden" },
-  gradientContainer: { flex: 1 },
-  scrollContent: { padding: 22, maxWidth: 640, alignSelf: "center", width: "100%" },
-  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "#F8FAFC" },
+  safeArea: { flex: 1, backgroundColor: '#f8fafc' },
   header: {
-    backgroundColor: "rgba(255, 255, 255, 0.7)",
-    padding: 24,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 1)",
-    marginBottom: 20,
-    shadowColor: "#94A3B8",
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.15,
-    shadowRadius: 20,
-    elevation: 8,
+    height: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    backgroundColor: '#ffffff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
   },
-  iconBtn: {
-    padding: 8,
-    borderRadius: 8,
-    backgroundColor: "rgba(255, 255, 255, 0.5)",
-    borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.05)",
+  headerTitle: { fontSize: 18, fontWeight: 'bold', color: '#0284c7', flexShrink: 1 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  iconBtn: { padding: 6 },
+  logoutBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fee2e2', paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, gap: 4 },
+  logoutText: { color: '#dc2626', fontSize: 12, fontWeight: '600' },
+  scrollContent: { padding: 16 },
+  profileCard: {
+    flexDirection: 'row',
+    backgroundColor: '#ffffff',
+    padding: 14,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
   },
-  headerInfo: { flex: 1 },
-  portalBadge: { fontSize: 12, fontWeight: "800", color: "#C4B5FD", marginBottom: 4, letterSpacing: 0.5 },
-  welcomeTitle: { fontSize: 24, fontWeight: "800", color: "#0F172A" },
-  userEmail: { fontSize: 13, color: "#475569", marginTop: 2 },
-  profileMeta: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
-  metaText: { fontSize: 12, backgroundColor: "rgba(139, 92, 246, 0.1)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, color: "#C4B5FD", fontWeight: "700", borderWidth: 1, borderColor: "rgba(167, 139, 250, 0.3)" },
-  logoutBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(0, 0, 0, 0.04)", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, borderWidth: 1, borderColor: "rgba(0, 0, 0, 0.08)" },
-  logoutText: { fontSize: 13, fontWeight: "700", color: "#C4B5FD" },
-  bookWalkinBtn: { backgroundColor: "#8B5CF6", paddingVertical: 14, borderRadius: 16, alignItems: "center", marginBottom: 20, shadowColor: "#8B5CF6", shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.35, shadowRadius: 14, elevation: 6 },
-  bookWalkinBtnText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700", letterSpacing: 0.3 },
-  sectionCard: { backgroundColor: "rgba(255, 255, 255, 0.7)", borderRadius: 20, padding: 20, borderWidth: 1, borderColor: "rgba(167, 139, 250, 0.5)", shadowColor: "#94A3B8", shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.15, shadowRadius: 14, elevation: 4 },
-  sectionTitle: { fontSize: 18, fontWeight: "800", color: "#0F172A", marginBottom: 14, letterSpacing: -0.3 },
-  fieldLabel: { fontSize: 13, fontWeight: "600", color: "#334155", marginBottom: 6 },
-  pickerWrapper: { borderWidth: 1, borderColor: "rgba(0, 0, 0, 0.1)", borderRadius: 12, backgroundColor: "rgba(255, 255, 255, 0.7)", overflow: "hidden", height: 50, justifyContent: "center" },
-  queueHeaderRow: { marginTop: 10, marginBottom: 10 },
-  queueHeaderTitle: { fontSize: 15, fontWeight: "800", color: "#0F172A" },
-  emptyCard: { backgroundColor: "rgba(255, 255, 255, 0.7)", borderRadius: 14, padding: 20, alignItems: "center", borderWidth: 1, borderColor: "rgba(0, 0, 0, 0.1)" },
-  emptyText: { color: "#64748B", fontSize: 13 },
-  queueList: { gap: 12 },
-  queueCard: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: "rgba(255, 255, 255, 0.7)", padding: 14, borderRadius: 14, borderWidth: 1, borderColor: "rgba(0, 0, 0, 0.1)" },
-  tokenBox: { alignItems: "center" },
-  tokenNum: { fontSize: 18, fontWeight: "800", color: "#C4B5FD" },
-  queueNum: { fontSize: 11, color: "#64748B" },
-  tokenMeta: { alignItems: "flex-end", gap: 4 },
-  apptNum: { fontSize: 13, fontWeight: "700", color: "#0F172A" },
-  statusBadge: { fontSize: 11, fontWeight: "800", color: "#C4B5FD", backgroundColor: "rgba(139, 92, 246, 0.1)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: "rgba(167, 139, 250, 0.3)" },
-  modalOverlay: { flex: 1, backgroundColor: "rgba(15, 23, 42, 0.4)", justifyContent: "center", alignItems: "center", paddingHorizontal: 20 },
-  modalContainer: { backgroundColor: "rgba(255, 255, 255, 0.95)", borderRadius: 24, padding: 24, width: "100%", maxWidth: 460, borderWidth: 1, borderColor: "rgba(0, 0, 0, 0.1)", shadowColor: "#94A3B8", shadowOffset: { width: 0, height: 16 }, shadowOpacity: 0.25, shadowRadius: 24, elevation: 12 },
-  modalHeaderRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  modalCloseIconBtn: { padding: 4 },
-  modalTitle: { fontSize: 22, fontWeight: "800", color: "#0F172A", marginBottom: 4 },
-  modalSubtitle: { fontSize: 13, color: "#475569", marginBottom: 16 },
-  modalButtonRow: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 12, marginTop: 18 },
-  modalCancelBtn: { paddingHorizontal: 18, paddingVertical: 12, borderRadius: 14, backgroundColor: "rgba(0, 0, 0, 0.05)", borderWidth: 1, borderColor: "rgba(0, 0, 0, 0.1)" },
-  modalCancelText: { color: "#475569", fontSize: 14, fontWeight: "700" },
-  modalSubmitBtn: { backgroundColor: "#8B5CF6", paddingHorizontal: 20 },
-  formCard: { backgroundColor: "rgba(255, 255, 255, 0.7)", borderRadius: 20, padding: 20, borderWidth: 1, borderColor: "rgba(167, 139, 250, 0.5)", shadowColor: "#94A3B8", shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.15, shadowRadius: 20, elevation: 8, marginBottom: 20 },
-  sectionHeader: { fontSize: 16, fontWeight: "800", color: "#8B5CF6", marginTop: 10, marginBottom: 14 },
-  editProfileBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1 },
-  editProfileText: { fontSize: 13, fontWeight: "700" },
+  avatarContainer: { position: 'relative', marginRight: 14 },
+  avatar: { width: 56, height: 56, borderRadius: 28 },
+  defaultAvatar: { backgroundColor: '#e0f2fe', justifyContent: 'center', alignItems: 'center' },
+  onlineIndicator: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#22c55e',
+    borderWidth: 2,
+    borderColor: '#ffffff',
+  },
+  profileInfo: { flex: 1, flexShrink: 1 },
+  welcomeText: { fontSize: 12, color: '#64748b' },
+  nameText: { fontSize: 16, fontWeight: 'bold', color: '#1e293b', marginVertical: 2 },
+  roleText: { fontSize: 11, color: '#0284c7', fontWeight: '600' },
+  quickActionsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 12,
+    marginBottom: 16,
+  },
+  actionCard: {
+    backgroundColor: '#ffffff',
+    padding: 16,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
+    gap: 6,
+    minHeight: 90,
+  },
+  actionText: { fontSize: 13, fontWeight: '600', color: '#334155' },
+  completeProfileBanner: {
+    flexDirection: 'row',
+    backgroundColor: '#fffbeb',
+    borderWidth: 1,
+    borderColor: '#fde68a',
+    padding: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  completeProfileTextContainer: { flex: 1, marginLeft: 10, flexShrink: 1 },
+  completeProfileTitle: { fontSize: 13, fontWeight: 'bold', color: '#b45309' },
+  completeProfileSubtitle: { fontSize: 11, color: '#d97706' },
+  sectionHeader: { marginBottom: 8 },
+  sectionTitle: { fontSize: 15, fontWeight: 'bold', color: '#1e293b' },
+  placeholderBox: {
+    backgroundColor: '#ffffff',
+    padding: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: '#cbd5e1',
+    alignItems: 'center',
+  },
+  placeholderText: { color: '#64748b', fontSize: 12, textAlign: 'center' },
+  bottomNav: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: '#ffffff',
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    alignItems: 'center',
+    borderTopWidth: 1,
+    borderTopColor: '#e2e8f0',
+  },
+  navItem: { alignItems: 'center', justifyContent: 'center', flex: 1 },
+  navText: { fontSize: 10, color: '#64748b', marginTop: 2 },
+  activeNavText: { color: '#0284c7', fontWeight: 'bold' },
 });

@@ -21,8 +21,9 @@ export interface PatientResponse {
   [key: string]: any;
 }
 
-export const getAllPatients = async (): Promise<PatientResponse[]> => {
-  const response = await api.get<PatientResponse[]>("/api/patients");
+export const getAllPatients = async (search = ""): Promise<PatientResponse[]> => {
+  const params = search ? `?search=${encodeURIComponent(search)}` : "";
+  const response = await api.get<PatientResponse[]>(`/api/patients${params}`);
   return response.data;
 };
 
@@ -47,3 +48,8 @@ export const updatePatientProfile = async (id: string, data: any): Promise<Patie
 };
 
 export const registerPatient = createPatientProfile;
+
+export const getMyPatientProfile = async (): Promise<PatientResponse> => {
+  const response = await api.get<PatientResponse>("/api/patients/me");
+  return response.data;
+};

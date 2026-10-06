@@ -1,6 +1,6 @@
 import api from "./api";
-import { DoctorResponse } from "./DoctorService";
-import { HospitalResponse } from "./HospitalService";
+import type { DoctorResponse } from "./DoctorService";
+import type { HospitalResponse } from "./HospitalService";
 
 export interface AnalyticsResponse {
   totalDoctors: number;
@@ -166,7 +166,7 @@ export const toggleUserBlock = async (
   block: boolean
 ): Promise<any> => {
   const response = await api.put<any>(
-    `/api/admin/users/${id}/toggle-block?block=${block}`
+    `/api/admin/users/${id}/block?block=${block}`
   );
   return response.data;
 };
@@ -188,6 +188,6 @@ export const updateSystemSetting = async (
 
 
 export const getAuditLogs = async (search = "", page = 0, size = 10): Promise<PageResponse<AuditLogResponse>> => {
-  const response = await api.get<PageResponse<AuditLogResponse>>(`/api/admin/audit-logs?search=${search}&page=${page}&size=${size}`);
+  const response = await api.get<PageResponse<AuditLogResponse>>(`/api/admin/audit-logs?search=${encodeURIComponent(search)}&page=${page}&size=${size}`);
   return response.data;
 };

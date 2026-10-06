@@ -1,17 +1,21 @@
+
 import React from "react";
-import { View, Text, TextInput, StyleSheet, TextInputProps } from "react-native";
+import { View, Text, TextInput, StyleSheet, TextInputProps, Platform } from "react-native";
 
 export interface CustomInputProps extends TextInputProps {
   label?: string;
   error?: string;
   darkTheme?: boolean;
+  containerStyle?: any;
 }
 
-export default function CustomInput({ label, error, style, darkTheme = true, ...props }: CustomInputProps) {
+export default function CustomInput({ label, error, style, darkTheme = true, containerStyle, ...props }: CustomInputProps) {
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, containerStyle]}>
       {label ? (
-        <Text style={[styles.label, darkTheme ? styles.labelDark : null]}>{label}</Text>
+        <Text style={[styles.label, darkTheme ? styles.labelDark : null]} numberOfLines={1}>
+          {label}
+        </Text>
       ) : null}
       <TextInput
         style={[
@@ -48,9 +52,12 @@ const styles = StyleSheet.create({
     borderColor: "#CBD5E1",
     borderRadius: 12,
     paddingHorizontal: 16,
-    paddingVertical: 13,
+    paddingVertical: Platform.OS === "android" ? 9 : 13,
+    minHeight: 48,
     fontSize: 15,
     color: "#0F172A",
+    width: "100%",
+    textAlignVertical: "center",
   },
   inputDark: {
     backgroundColor: "rgba(255, 255, 255, 0.7)",

@@ -70,22 +70,6 @@ export default function DoctorsTab() {
    * ---------------------------------------------------------
    */
 
-  useEffect(() => {
-    fetchDoctors(searchQuery, page);
-  }, [page]);
-
-  useEffect(() => {
-    const delayDebounceFn = setTimeout(() => {
-      if (page === 0) {
-        fetchDoctors(searchQuery, 0);
-      } else {
-        setPage(0);
-      }
-    }, 500);
-
-    return () => clearTimeout(delayDebounceFn);
-  }, [searchQuery]);
-
   const fetchDoctors = async (
     search = "",
     pageNum = 0
@@ -118,6 +102,15 @@ export default function DoctorsTab() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    const delayDebounceFn = setTimeout(() => {
+      void fetchDoctors(searchQuery, page);
+    }, 500);
+
+    return () => clearTimeout(delayDebounceFn);
+  }, [searchQuery, page]);
+
 
   /*
    * ---------------------------------------------------------
@@ -390,7 +383,7 @@ export default function DoctorsTab() {
    */
 
   return (
-    <View style={styles.container}>
+    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
 
       {/* HEADER */}
 
@@ -404,7 +397,10 @@ export default function DoctorsTab() {
 
       <SearchBar
         value={searchQuery}
-        onChangeText={setSearchQuery}
+        onChangeText={(text) => {
+          setSearchQuery(text);
+          setPage(0);
+        }}
         placeholder="Search doctors by name or specialization..."
       />
 
@@ -846,7 +842,7 @@ export default function DoctorsTab() {
                         }
                       >
                         This will immediately
-                        reject the doctor's
+                        reject the doctor&apos;s
                         verification.
                       </Text>
 
@@ -1448,7 +1444,7 @@ export default function DoctorsTab() {
           </View>
         </View>
       </Modal>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -1460,7 +1456,8 @@ export default function DoctorsTab() {
 
 const styles = StyleSheet.create({
   container: {
-    paddingBottom: 20,
+    flex: 1,
+    paddingHorizontal: 16,
   },
 
   center: {

@@ -1,10 +1,13 @@
-import axios, { InternalAxiosRequestConfig } from "axios";
-import { getAuthToken, clearSession, getUserSession } from "../storage/AuthStorage";
+import { create, type InternalAxiosRequestConfig } from "axios";
 import { router } from "expo-router";
+import { API_BASE_URL } from "../constants/config";
+import {
+  clearSession,
+  getAuthToken,
+  getSelectedHospitalId,
+} from "../storage/AuthStorage";
 
-const API_BASE_URL = "http://localhost:8080";
-
-const api = axios.create({
+const api = create({
   baseURL: API_BASE_URL,
   headers: {
     "Content-Type": "application/json",
@@ -14,8 +17,16 @@ const api = axios.create({
 api.interceptors.request.use(
   async (config: InternalAxiosRequestConfig) => {
     const token = await getAuthToken();
-    if (token && config.headers) {
-      config.headers.Authorization = `Bearer ${token}`;
+    const selectedHospitalId = await getSelectedHospitalId();
+
+    if (config.headers) {
+      if (token) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
+
+      if (selectedHospitalId) {
+        config.headers["X-Hospital-Id"] = selectedHospitalId;
+      }
     }
     return config;
   },
@@ -29,18 +40,23 @@ api.interceptors.response.use(
     return response;
   },
   async (error) => {
-    if (error.response && (error.response.status === 401 || error.response.status === 403)) {
-      const session = await getUserSession();
-      const roleStr = session?.role?.toLowerCase();
-      await clearSession();
-      if (router && typeof router.replace === "function") {
-          setTimeout(() => {
-            if (roleStr) {
-              router.replace(`/login?role=${roleStr}`);
-            }
-          }, 0);
+    if (error.response?.status === 401) {
+      const requestUrl = String(error.config?.url || "");
+      const hasStoredToken = Boolean(await getAuthToken());
+      const isAuthEndpoint =
+        requestUrl.includes("/api/users/login") ||
+        requestUrl.includes("/api/users/register") ||
+        requestUrl.includes("/api/users/forgot-password") ||
+        requestUrl.includes("/api/users/reset-password") ||
+        requestUrl.includes("/api/users/verify-email") ||
+        requestUrl.includes("/api/users/resend-verification");
+
+      if (hasStoredToken && !isAuthEndpoint) {
+        await clearSession();
+        setTimeout(() => router.replace("/select-portal"), 0);
       }
     }
+
     return Promise.reject(error);
   }
 );

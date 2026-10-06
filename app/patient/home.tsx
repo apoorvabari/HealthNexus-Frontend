@@ -1,29 +1,62 @@
-import React, { useState, useEffect } from "react";
-import {
-  View, Text, StyleSheet, TouchableOpacity,
-  ScrollView, SafeAreaView, StatusBar, ActivityIndicator, TextInput, Modal
-} from "react-native";
-import { useRouter } from "expo-router";
-import Toast from "react-native-toast-message";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
-import { Picker } from "@react-native-picker/picker";
+import { LinearGradient } from "expo-linear-gradient";
+import { useRouter } from "expo-router";
+import { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Animated,
+  Image,
+  Modal,
+  Platform,
+  SafeAreaView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Toast from "react-native-toast-message";
 
-import { getUserSession } from "../../src/storage/AuthStorage";
-import { getPatientByAccountId, PatientResponse, createPatientProfile, updatePatientProfile } from "../../src/services/PatientService";
-import { getAppointmentsByPatient, AppointmentResponse, createAppointment, deleteAppointment } from "../../src/services/AppointmentService";
-import { getAllDoctors, DoctorResponse } from "../../src/services/DoctorService";
-import { getAllHospitals, HospitalResponse } from "../../src/services/HospitalService";
-import CustomInput from "../../src/components/inputs/CustomInput";
 import PrimaryButton from "../../src/components/buttons/PrimaryButton";
+import CustomDatePicker from "../../src/components/inputs/CustomDatePicker";
+import CustomInput from "../../src/components/inputs/CustomInput";
+import CustomSelect from "../../src/components/inputs/CustomSelect";
+import ImageCropperModal from "../../src/components/modals/ImageCropperModal";
+import AppointmentConsentModal from "../../src/components/patient/AppointmentConsentModal";
+
+import {
+  AppointmentResponse,
+  createAppointment,
+  deleteAppointment,
+  getAppointmentsByPatient,
+  getAvailableSlots,
+} from "../../src/services/AppointmentService";
+import {
+  ConsentResponse,
+  ConsentType,
+  getConsentByType,
+  getMyConsents,
+  revokeConsent,
+  updateConsent,
+} from "../../src/services/ConsentService";
+import { DoctorResponse, searchDoctorsForPatient } from "../../src/services/DoctorService";
+import { HospitalResponse, getPublicHospitals } from "../../src/services/HospitalService";
+import { PatientResponse, createPatientProfile, getMyPatientProfile, updatePatientProfile } from "../../src/services/PatientService";
+import { getSelectedHospitalId, getUserSession, setSelectedHospitalId as saveSelectedHospital } from "../../src/storage/AuthStorage";
 
 export default function PatientHomeScreen() {
   const router = useRouter();
+  const { width: windowWidth } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
 
   const [sessionUser, setSessionUser] = useState<any>(null);
   const [profile, setProfile] = useState<PatientResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [appointments, setAppointments] = useState<AppointmentResponse[]>([]);
+  const [activeTab, setActiveTab] = useState("home");
 
   const [needsProfile, setNeedsProfile] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -51,48 +84,233 @@ export default function PatientHomeScreen() {
   const [bookingLoading, setBookingLoading] = useState(false);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
 
-  const handleLogout = () => {
-    router.push("/logout?role=patient");
+  const [availableSlots, setAvailableSlots] = useState<string[]>([]);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+
+  const [showConsentModal, setShowConsentModal] = useState(false);
+  const [pendingAppointmentAfterConsent, setPendingAppointmentAfterConsent] = useState(false);
+
+  useEffect(() => {
+    if (showBookingModal) {
+      void (async () => {
+        try {
+          const activeHospitalId = await getSelectedHospitalId();
+          const docList = await searchDoctorsForPatient({ hospitalId: activeHospitalId || undefined, page: 0, size: 50 });
+          if (docList && docList.content && docList.content.length > 0) {
+            setDoctors(docList.content);
+            return;
+          }
+        } catch {}
+        try {
+          const fallbackDocs = await searchDoctorsForPatient({ page: 0, size: 50 });
+          setDoctors(fallbackDocs.content || []);
+        } catch (err) {
+          console.error("Failed to load doctors:", err);
+        }
+      })();
+    }
+  }, [showBookingModal]);
+
+  // Profile Image Picker & Cropping State
+  const [profileImageUri, setProfileImageUri] = useState<string | null>(null);
+  const [tempImageUri, setTempImageUri] = useState<string | null>(null);
+  const [showImageCropModal, setShowImageCropModal] = useState(false);
+  const [cropZoom, setCropZoom] = useState(1);
+  const [cropPanX, setCropPanX] = useState(0);
+  const [cropPanY, setCropPanY] = useState(0);
+
+  // Saved Crop Adjustments
+  const [savedCropZoom, setSavedCropZoom] = useState(1);
+  const [savedCropPanX, setSavedCropPanX] = useState(0);
+  const [savedCropPanY, setSavedCropPanY] = useState(0);
+
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+
+  const handleSelectProfileImage = () => {
+    setCropPanX(savedCropPanX);
+    setCropPanY(savedCropPanY);
+    setCropZoom(savedCropZoom);
+
+    if (Platform.OS === "web") {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "image/*";
+      input.onchange = (e: any) => {
+        const file = e.target?.files?.[0];
+        if (file) {
+          const reader = new FileReader();
+          reader.onload = (event: any) => {
+            setTempImageUri(event.target.result);
+            setShowImageCropModal(true);
+          };
+          reader.readAsDataURL(file);
+        }
+      };
+      input.click();
+    } else {
+      const sampleAvatars = [
+        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80",
+        "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80",
+      ];
+      const picked = sampleAvatars[Math.floor(Math.random() * sampleAvatars.length)];
+      setTempImageUri(picked);
+      setShowImageCropModal(true);
+    }
+  };
+
+  const handleSaveCroppedImage = () => {
+    if (tempImageUri) {
+      setProfileImageUri(tempImageUri);
+      setSavedCropZoom(cropZoom);
+      setSavedCropPanX(cropPanX);
+      setSavedCropPanY(cropPanY);
+      Toast.show({ type: "success", text1: "Profile Picture Updated" });
+    }
+    setShowImageCropModal(false);
+  };
+
+  // Staggered Entrance Animations
+  const [heroFade] = useState(() => new Animated.Value(0));
+  const [heroSlide] = useState(() => new Animated.Value(-20));
+  const [statsFade] = useState(() => new Animated.Value(0));
+  const [statsSlide] = useState(() => new Animated.Value(20));
+  const [cardsFade] = useState(() => new Animated.Value(0));
+  const [cardsSlide] = useState(() => new Animated.Value(30));
+
+  useEffect(() => {
+    Animated.stagger(150, [
+      Animated.parallel([
+        Animated.timing(heroFade, { toValue: 1, duration: 600, useNativeDriver: true }),
+        Animated.timing(heroSlide, { toValue: 0, duration: 600, useNativeDriver: true }),
+      ]),
+      Animated.parallel([
+        Animated.timing(statsFade, { toValue: 1, duration: 600, useNativeDriver: true }),
+        Animated.timing(statsSlide, { toValue: 0, duration: 600, useNativeDriver: true }),
+      ]),
+      Animated.parallel([
+        Animated.timing(cardsFade, { toValue: 1, duration: 600, useNativeDriver: true }),
+        Animated.timing(cardsSlide, { toValue: 0, duration: 600, useNativeDriver: true }),
+      ]),
+    ]).start();
+  }, [heroFade, heroSlide, statsFade, statsSlide, cardsFade, cardsSlide]);
+
+  const [consents, setConsents] = useState<ConsentResponse[]>([]);
+  const [loadingConsents, setLoadingConsents] = useState(false);
+  const [revokingType, setRevokingType] = useState<ConsentType | null>(null);
+
+  const loadConsents = async () => {
+    try {
+      setLoadingConsents(true);
+      const res = await getMyConsents();
+      setConsents(res);
+    } catch {
+      setConsents([]);
+    } finally {
+      setLoadingConsents(false);
+    }
+  };
+
+  const isConsentGranted = (type: ConsentType) => {
+    const c = consents.find((item) => item.consentType === type);
+    return c?.status === "GRANTED";
+  };
+
+  const handleRevokeConsent = async (type: ConsentType) => {
+    try {
+      setRevokingType(type);
+      await revokeConsent(type);
+      Toast.show({ type: "info", text1: "Consent Revoked", text2: `${type.replace(/_/g, " ")} consent has been revoked.` });
+      await loadConsents();
+    } catch (err: any) {
+      Toast.show({ type: "error", text1: "Revoke Failed", text2: err?.response?.data?.message || err?.message || "Failed to revoke consent." });
+    } finally {
+      setRevokingType(null);
+    }
+  };
+
+  const handleGrantConsent = async (type: ConsentType) => {
+    try {
+      setRevokingType(type);
+      await updateConsent({ consentType: type, status: "GRANTED" });
+      Toast.show({ type: "success", text1: "Consent Granted", text2: `${type.replace(/_/g, " ")} consent is active.` });
+      await loadConsents();
+    } catch (err: any) {
+      Toast.show({ type: "error", text1: "Grant Failed", text2: err?.response?.data?.message || err?.message || "Failed to grant consent." });
+    } finally {
+      setRevokingType(null);
+    }
   };
 
   const loadData = async () => {
     try {
       setLoading(true);
       const session = await getUserSession();
+      if (!session?.id) {
+        throw new Error("Patient session not found");
+      }
       setSessionUser(session);
 
-      if (session?.id) {
-        try {
-          const foundProfile = await getPatientByAccountId(session.id);
-          setProfile(foundProfile);
-          const patientAppts = await getAppointmentsByPatient(foundProfile.id);
-          setAppointments(patientAppts);
-          setNeedsProfile(false);
-        } catch (err: any) {
-          if (err?.response?.status === 404) {
-            setNeedsProfile(true);
-            const data = await getAllHospitals();
-            setHospitals(data.content);
-            if (data.content.length > 0) {
-              setSelectedHospitalId(data.content[0].id);
-            }
-          } else {
-            throw err;
-          }
+      let isProfileMissing = false;
+      try {
+        const foundProfile = await getMyPatientProfile();
+        setProfile(foundProfile);
+        setNeedsProfile(false);
+
+        if (foundProfile.hospitalId) {
+          await saveSelectedHospital(foundProfile.hospitalId);
+          setSelectedHospitalId(foundProfile.hospitalId);
+        }
+
+        const patientAppts = await getAppointmentsByPatient(foundProfile.id);
+        setAppointments(patientAppts);
+        await loadConsents();
+      } catch (err: any) {
+        if (err?.response?.status === 404) {
+          isProfileMissing = true;
+          setNeedsProfile(true);
+          const pubHospitals = await getPublicHospitals();
+          setHospitals(pubHospitals as HospitalResponse[]);
+          await saveSelectedHospital(null);
+          setSelectedHospitalId("");
+        } else {
+          throw err;
         }
       }
 
-      const docList = await getAllDoctors();
-      setDoctors(docList.content);
+      try {
+        const activeHospitalId = await getSelectedHospitalId();
+        if (!activeHospitalId) {
+          setDoctors([]);
+          return;
+        }
+        const docList = await searchDoctorsForPatient({
+          hospitalId: activeHospitalId,
+          page: 0,
+          size: 50,
+        });
+        setDoctors(docList.content || []);
+      } catch (err: any) {
+        setDoctors([]);
+        Toast.show({
+          type: "error",
+          text1: "Unable to Load Doctors",
+          text2: err?.response?.data?.message || err?.message || "No doctors could be loaded for your hospital.",
+        });
+      }
     } catch (err: any) {
       Toast.show({
         type: "error",
         text1: "Error loading dashboard",
-        text2: err?.message || "Failed to load patient history",
+        text2: err?.response?.data?.message || err?.message || "Failed to load patient data",
       });
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleLogout = () => {
+    router.push("/logout?role=patient");
   };
 
   const handleEditProfile = () => {
@@ -108,16 +326,15 @@ export default function PatientHomeScreen() {
       setAddress(profile.address || "");
       setCity(profile.city || "");
       setState(profile.state || "");
-      setPostalCode(profile.postalCode || "");
-      setNeedsProfile(true);
+      setNeedsProfile(false);
       setIsEditing(true);
+      setActiveTab("profile");
     }
   };
 
   const handleSaveProfile = async () => {
     try {
       setSavingProfile(true);
-      
       const codeRegex = /^[A-Za-z0-9]+$/;
       const phoneRegex = /^[0-9]{10}$/;
       const postalRegex = /^[0-9]{6}$/;
@@ -126,8 +343,8 @@ export default function PatientHomeScreen() {
         Toast.show({ type: "error", text1: "Validation Error", text2: "Please select a hospital." });
         return;
       }
-      if (!patientCode || !patientCode.trim()) {
-        Toast.show({ type: "error", text1: "Validation Error", text2: "Please enter your patient code." });
+      if (patientCode && patientCode.trim() && !codeRegex.test(patientCode.trim())) {
+        Toast.show({ type: "error", text1: "Validation Error", text2: "Patient code must be alphanumeric." });
         return;
       }
       if (!dateOfBirth || !dateOfBirth.trim()) {
@@ -163,16 +380,10 @@ export default function PatientHomeScreen() {
         return;
       }
 
-      if (patientCode.length < 3 || patientCode.length > 20 || !codeRegex.test(patientCode)) {
-        Toast.show({ type: "error", text1: "Validation Error", text2: "Patient Code must be 3-20 alphanumeric characters (No hyphens)." });
-        return;
-      }
-
       if (!phoneRegex.test(emergencyContactPhone)) {
         Toast.show({ type: "error", text1: "Validation Error", text2: "Emergency phone must be exactly 10 digits." });
         return;
       }
-
       if (!postalRegex.test(postalCode)) {
         Toast.show({ type: "error", text1: "Validation Error", text2: "Postal Code must be exactly 6 digits." });
         return;
@@ -182,19 +393,16 @@ export default function PatientHomeScreen() {
       if (dateFormatted.includes("-")) {
         const parts = dateFormatted.split("-");
         if (parts.length === 3) {
-          const y = parts[0];
-          const m = parts[1].padStart(2, "0");
-          const d = parts[2].padStart(2, "0");
-          dateFormatted = `${y}-${m}-${d}`;
+          dateFormatted = `${parts[0]}-${parts[1].padStart(2, "0")}-${parts[2].padStart(2, "0")}`;
         }
       }
 
       const payload = {
         accountId: sessionUser.id,
         hospitalId: selectedHospitalId || undefined,
-        patientCode: patientCode.trim(),
-        bloodGroup: bloodGroup,
-        gender: gender,
+        ...(patientCode.trim() ? { patientCode: patientCode.trim() } : {}),
+        bloodGroup,
+        gender,
         dateOfBirth: dateFormatted,
         emergencyContactName: emergencyContactName.trim(),
         emergencyContactPhone: emergencyContactPhone.trim(),
@@ -206,10 +414,18 @@ export default function PatientHomeScreen() {
       };
 
       if (isEditing && profile) {
-        await updatePatientProfile(profile.id, payload);
+        const updatedProfile = await updatePatientProfile(profile.id, payload);
+        if (updatedProfile.hospitalId) {
+          await saveSelectedHospital(updatedProfile.hospitalId);
+          setSelectedHospitalId(updatedProfile.hospitalId);
+        }
         Toast.show({ type: "success", text1: "Profile Updated!" });
       } else {
-        await createPatientProfile(payload);
+        const createdProfile = await createPatientProfile(payload);
+        if (createdProfile.hospitalId) {
+          await saveSelectedHospital(createdProfile.hospitalId);
+          setSelectedHospitalId(createdProfile.hospitalId);
+        }
         Toast.show({ type: "success", text1: "Profile Created!" });
       }
       setIsEditing(false);
@@ -234,6 +450,31 @@ export default function PatientHomeScreen() {
     }
   };
 
+  const loadAvailableSlots = async (doctorId: string, date: string) => {
+    if (!doctorId || !date) {
+      setAvailableSlots([]);
+      setBookingTime("");
+      return;
+    }
+    try {
+      setLoadingSlots(true);
+      setAvailableSlots([]);
+      setBookingTime("");
+      const slots = await getAvailableSlots(doctorId, date);
+      setAvailableSlots(slots ?? []);
+    } catch (error: any) {
+      setAvailableSlots([]);
+      setBookingTime("");
+      Toast.show({
+        type: "error",
+        text1: "Unable to Load Slots",
+        text2: error?.response?.data?.message || error?.message || "Unable to load available appointment times.",
+      });
+    } finally {
+      setLoadingSlots(false);
+    }
+  };
+
   const handleCreateAppointment = async () => {
     if (!profile) return;
     if (!bookingDoctorId) {
@@ -245,275 +486,524 @@ export default function PatientHomeScreen() {
       return;
     }
     if (!bookingTime) {
-      Toast.show({ type: "error", text1: "Validation Error", text2: "Please select an appointment time." });
+      Toast.show({ type: "error", text1: "Validation Error", text2: "Please select an available appointment time." });
       return;
     }
 
     try {
       setBookingLoading(true);
-      const selectedDoc = doctors.find(d => d.id === bookingDoctorId);
-
-      // Pad date to yyyy-MM-dd if necessary
-      let dateFormatted = bookingDate;
-      if (bookingDate.includes("-")) {
-        const parts = bookingDate.split("-");
-        if (parts.length === 3) {
-          const y = parts[0];
-          const m = parts[1].padStart(2, "0");
-          const d = parts[2].padStart(2, "0");
-          dateFormatted = `${y}-${m}-${d}`;
-        }
+      const consent = await getConsentByType("APPOINTMENT_BOOKING");
+      if (consent.status !== "GRANTED") {
+        setPendingAppointmentAfterConsent(true);
+        setShowConsentModal(true);
+        return;
       }
-
-      // Pad time to HH:mm if necessary
-      let timeFormatted = bookingTime;
-      if (bookingTime.includes(":")) {
-        const parts = bookingTime.split(":");
-        if (parts.length >= 2) {
-          const h = parts[0].padStart(2, "0");
-          const m = parts[1].padStart(2, "0");
-          timeFormatted = `${h}:${m}`;
-        }
-      }
-
-      await createAppointment({
-        patientId: profile.id,
-        doctorId: bookingDoctorId,
-        hospitalId: selectedDoc?.hospitalId || profile.hospitalId || undefined,
-        departmentId: selectedDoc?.departmentId || undefined,
-        appointmentDate: dateFormatted,
-        appointmentTime: timeFormatted,
-        appointmentType: "ONLINE",
-        remarks: bookingReason,
-      });
-
-      Toast.show({
-        type: "success",
-        text1: "Appointment Scheduled",
-        text2: "Your appointment has been booked successfully!",
-      });
-
-      setShowBookingModal(false);
-      setBookingDoctorId("");
-      setBookingDate("");
-      setBookingTime("");
-      setBookingReason("");
-
-      loadData();
+      await submitAppointmentBooking();
     } catch (error: any) {
-      console.error(error);
-      const errorMsg = error.response?.data?.message || error.response?.data?.error || error.message || "Failed to schedule appointment.";
+      if (error?.response?.status === 404) {
+        setPendingAppointmentAfterConsent(true);
+        setShowConsentModal(true);
+        return;
+      }
       Toast.show({
         type: "error",
-        text1: "Booking Failed",
-        text2: errorMsg,
+        text1: "Consent Check Failed",
+        text2: error?.response?.data?.message || error?.message || "Unable to verify appointment consent.",
       });
     } finally {
       setBookingLoading(false);
     }
   };
 
+  const submitAppointmentBooking = async () => {
+    if (!profile || !bookingDoctorId || !bookingDate || !bookingTime) return;
+
+    const selectedDoc = doctors.find(d => String(d.id) === String(bookingDoctorId));
+    if (!selectedDoc) {
+      Toast.show({ type: "error", text1: "Doctor Not Found", text2: "Please select the doctor again." });
+      return;
+    }
+
+    await createAppointment({
+      patientId: profile.id,
+      doctorId: bookingDoctorId,
+      hospitalId: selectedDoc.hospitalId || profile.hospitalId || undefined,
+      departmentId: selectedDoc.departmentId || undefined,
+      appointmentDate: bookingDate,
+      appointmentTime: bookingTime.slice(0, 5),
+      appointmentType: "ONLINE",
+      consultationMode: "VIDEO",
+      remarks: bookingReason.trim(),
+    });
+
+    Toast.show({
+      type: "success",
+      text1: "Appointment Scheduled",
+      text2: "Your appointment has been booked successfully!",
+    });
+
+    setShowBookingModal(false);
+    setShowConsentModal(false);
+    setPendingAppointmentAfterConsent(false);
+    setBookingDoctorId("");
+    setBookingDate("");
+    setBookingTime("");
+    setAvailableSlots([]);
+    setBookingReason("");
+    await loadData();
+  };
+
+  const handleConsentGranted = async () => {
+    setShowConsentModal(false);
+    if (!pendingAppointmentAfterConsent) return;
+    try {
+      setBookingLoading(true);
+      await submitAppointmentBooking();
+    } catch (error: any) {
+      Toast.show({
+        type: "error",
+        text1: "Booking Failed",
+        text2: error?.response?.data?.message || error?.message || "Unable to book the appointment.",
+      });
+    } finally {
+      setBookingLoading(false);
+      setPendingAppointmentAfterConsent(false);
+    }
+  };
+
   useEffect(() => {
-    loadData();
+    void loadData();
   }, []);
 
-  const getUpcomingCount = () => {
-    return appointments.filter(a => a.appointmentStatus === "SCHEDULED" || a.appointmentStatus === "CHECKED_IN").length;
-  };
+  // Compute Stat Card Counts
+  const upcomingVisitsCount = appointments.filter(a => a.appointmentStatus === "SCHEDULED" || a.appointmentStatus === "CHECKED_IN").length;
+  const completedVisitsCount = appointments.filter(a => a.appointmentStatus === "COMPLETED").length;
 
-  const getCompletedCount = () => {
-    return appointments.filter(a => a.appointmentStatus === "COMPLETED").length;
-  };
+  // Logged-in Patient Name & Email
+  const patientDisplayName = profile
+    ? profile.accountName || `${profile.firstName || ''} ${profile.lastName || ''}`.trim() || sessionUser?.name || "Patient"
+    : sessionUser?.name || sessionUser?.username || "Patient";
+
+  const patientDisplayEmail = sessionUser?.email || profile?.email || "patient@healthnexus.com";
 
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#34D399" />
+        <ActivityIndicator size="large" color="#0EA5E9" />
+        <Text style={styles.loadingText}>Loading Patient Portal...</Text>
       </View>
     );
   }
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#F8FAFC" />
+      <StatusBar barStyle="dark-content" backgroundColor="#F4F8FC" />
       <LinearGradient
-        colors={["#F8FAFC", "#F1F5F9", "#E2E8F0"]}
+        colors={["#F4F8FC", "#EBF3FA", "#F3E8FF"]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={styles.gradientContainer}
       >
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: 100 + insets.bottom },
+          ]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
 
-          <View style={styles.header}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-              <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn}>
-                <Ionicons name="arrow-back" size={20} color="#64748B" />
+          {/* Top Bar Logo & Navigation */}
+          <View style={styles.topNavbar}>
+            <View style={styles.logoRow}>
+              <View style={styles.logoIconContainer}>
+                <Ionicons name="medical" size={22} color="#0EA5E9" />
+              </View>
+              <View>
+                <View style={{ flexDirection: "row", alignItems: "baseline" }}>
+                  <Text style={styles.logoTitleBold}>Health</Text>
+                  <Text style={styles.logoTitleTeal}>Nexus</Text>
+                </View>
+                <Text style={styles.logoSubtext}>Your Health. Our Priority.</Text>
+              </View>
+            </View>
+
+            <View style={styles.topNavbarRight}>
+              <TouchableOpacity style={styles.notificationBtn} activeOpacity={0.8}>
+                <Ionicons name="notifications-outline" size={20} color="#334155" />
+                <View style={styles.notificationDot} />
               </TouchableOpacity>
-              <TouchableOpacity onPress={loadData} style={styles.iconBtn}>
-                <Ionicons name="refresh" size={20} color="#64748B" />
+
+              <TouchableOpacity style={styles.topLogoutBtn} onPress={handleLogout} activeOpacity={0.8}>
+                <Ionicons name="log-out-outline" size={18} color="#334155" />
+                <Text style={styles.topLogoutText}>Logout</Text>
               </TouchableOpacity>
             </View>
-            <View style={{ alignItems: "center" }}>
-              <Text style={styles.portalBadge}>🩺 PATIENT PORTAL</Text>
-              <Text style={styles.welcomeTitle}>
-                {profile ? `${profile.accountName} 🩺` : "Patient 👋"}
-              </Text>
-            </View>
-            <TouchableOpacity onPress={handleLogout} style={styles.logoutBtn}>
-              <Ionicons name="log-out-outline" size={20} color="#EF4444" />
-            </TouchableOpacity>
           </View>
-          
-          {profile && (
-            <View style={styles.profileMeta}>
-              <Text style={styles.metaText}>Code: {profile.patientCode}</Text>
-              <Text style={styles.metaText}>Blood: {profile.bloodGroup}</Text>
-              <Text style={styles.metaText}>Gender: {profile.gender}</Text>
-            </View>
-          )}
 
-          {needsProfile ? (
-            <View style={styles.formCard}>
-              <Text style={styles.sectionTitle}>Complete Your Profile</Text>
-              <Text style={[styles.emptyText, { marginBottom: 16 }]}>Please fill in your medical and contact details to proceed.</Text>
-              
-              <View style={{ marginBottom: 16 }}>
-                <Text style={styles.fieldLabel}>Select Hospital *</Text>
-                <View style={styles.pickerWrapper}>
-                  <Picker selectedValue={selectedHospitalId} onValueChange={setSelectedHospitalId} dropdownIconColor="#64748B" style={{ color: "#0F172A", height: 50, borderWidth: 0, backgroundColor: "transparent", outlineStyle: 'none' } as any}>
-                    {hospitals.map(h => <Picker.Item key={h.id} label={h.hospitalName} value={h.id} color="#0F172A" />)}
-                  </Picker>
-                </View>
-              </View>
-
-              <CustomInput label="Patient Code (Alphanumeric only) *" placeholder="e.g. PAT101" value={patientCode} onChangeText={setPatientCode} maxLength={20} darkTheme={true} />
-
-              <View style={{ marginBottom: 16 }}>
-                <Text style={styles.fieldLabel}>Blood Group *</Text>
-                <View style={styles.pickerWrapper}>
-                  <Picker selectedValue={bloodGroup} onValueChange={setBloodGroup} dropdownIconColor="#64748B" style={{ color: "#0F172A", height: 50, borderWidth: 0, backgroundColor: "transparent", outlineStyle: 'none' } as any}>
-                    <Picker.Item label="O Positive" value="O_POSITIVE" color="#0F172A" />
-                    <Picker.Item label="O Negative" value="O_NEGATIVE" color="#0F172A" />
-                    <Picker.Item label="A Positive" value="A_POSITIVE" color="#0F172A" />
-                    <Picker.Item label="A Negative" value="A_NEGATIVE" color="#0F172A" />
-                    <Picker.Item label="B Positive" value="B_POSITIVE" color="#0F172A" />
-                    <Picker.Item label="B Negative" value="B_NEGATIVE" color="#0F172A" />
-                    <Picker.Item label="AB Positive" value="AB_POSITIVE" color="#0F172A" />
-                    <Picker.Item label="AB Negative" value="AB_NEGATIVE" color="#0F172A" />
-                  </Picker>
-                </View>
-              </View>
-
-              <View style={{ marginBottom: 16 }}>
-                <Text style={styles.fieldLabel}>Gender *</Text>
-                <View style={styles.pickerWrapper}>
-                  <Picker selectedValue={gender} onValueChange={setGender} dropdownIconColor="#64748B" style={{ color: "#0F172A", height: 50, borderWidth: 0, backgroundColor: "transparent", outlineStyle: 'none' } as any}>
-                    <Picker.Item label="Male" value="MALE" color="#0F172A" />
-                    <Picker.Item label="Female" value="FEMALE" color="#0F172A" />
-                    <Picker.Item label="Other" value="OTHER" color="#0F172A" />
-                  </Picker>
-                </View>
-              </View>
-
-              <CustomInput label="Date of Birth *" value={dateOfBirth} onChangeText={setDateOfBirth} darkTheme={true} {...{ type: "date" } as any} />
-              
-              <View style={styles.formDivider} />
-              <Text style={styles.sectionHeader}>Emergency Contact</Text>
-              <CustomInput label="Name *" placeholder="Full Name" value={emergencyContactName} onChangeText={setEmergencyContactName} darkTheme={true} />
-              <CustomInput label="Phone *" placeholder="10-digit number" value={emergencyContactPhone} onChangeText={setEmergencyContactPhone} keyboardType="phone-pad" maxLength={10} darkTheme={true} />
-              <CustomInput label="Relationship *" placeholder="e.g. Parent, Spouse" value={relationship} onChangeText={setRelationship} darkTheme={true} />
-              
-              <View style={styles.formDivider} />
-              <Text style={styles.sectionHeader}>Address Details</Text>
-              <Text style={styles.fieldLabel}>Street Address *</Text>
-              <TextInput style={styles.textInput} placeholder="House/Street" placeholderTextColor="#94A3B8" value={address} onChangeText={setAddress} />
-              <Text style={styles.fieldLabel}>City *</Text>
-              <TextInput style={styles.textInput} placeholder="City" placeholderTextColor="#94A3B8" value={city} onChangeText={setCity} />
-              <Text style={styles.fieldLabel}>State *</Text>
-              <TextInput style={styles.textInput} placeholder="State" placeholderTextColor="#94A3B8" value={state} onChangeText={setState} />
-              <Text style={styles.fieldLabel}>Postal Code (6 digits) *</Text>
-              <TextInput style={styles.textInput} placeholder="Postal Code" placeholderTextColor="#94A3B8" value={postalCode} onChangeText={setPostalCode} keyboardType="numeric" maxLength={6} />
-
-              <View style={{ flexDirection: "row", gap: 10, marginTop: 20 }}>
-                <PrimaryButton title="Save Profile" onPress={handleSaveProfile} loading={savingProfile} style={{ flex: 1 }} />
-                {isEditing && (
-                  <TouchableOpacity style={[styles.cancelBtn, { flex: 1, justifyContent: "center" }]} onPress={() => { setNeedsProfile(false); setIsEditing(false); }}>
-                    <Text style={styles.cancelBtnText}>Cancel</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            </View>
-          ) : (
-            <>
-              <View style={styles.summaryCard}>
-                <View style={styles.statBox}>
-                  <Text style={styles.statNum}>{getUpcomingCount()}</Text>
-                  <Text style={styles.statLabel}>Upcoming Visits</Text>
-                </View>
-                <View style={styles.statDivider} />
-                <View style={styles.statBox}>
-                  <Text style={styles.statNum}>{getCompletedCount()}</Text>
-                  <Text style={styles.statLabel}>Completed</Text>
-                </View>
-              </View>
-
-              <TouchableOpacity
-                style={styles.bookAppointmentBtn}
-                onPress={() => setShowBookingModal(true)}
-                activeOpacity={0.85}
+          {/* Patient Hero Banner Card */}
+          <Animated.View style={{ opacity: heroFade, transform: [{ translateY: heroSlide }] }}>
+            <View style={styles.heroBannerCard}>
+              <LinearGradient
+                colors={["#0284C7", "#06B6D4"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.heroBannerGradient}
               >
-                <Text style={styles.bookAppointmentBtnText}>➕ Book Appointment</Text>
+                <View style={styles.heroMainRow}>
+                  <View style={styles.heroLeftInfo}>
+                    <TouchableOpacity style={styles.avatarWrapper} onPress={handleSelectProfileImage} activeOpacity={0.85}>
+                      <View style={styles.avatarCircleBg}>
+                        {profileImageUri ? (
+                          <Image
+                            source={{ uri: profileImageUri }}
+                            style={{
+                              width: 58,
+                              height: 58,
+                              borderRadius: 29,
+                            }}
+                          />
+                        ) : (
+                          <Ionicons name="person" size={32} color="#0284C7" />
+                        )}
+                      </View>
+                      <View style={styles.cameraIconBadge}>
+                        <Ionicons name="camera" size={10} color="#FFFFFF" />
+                      </View>
+                      <View style={styles.onlineStatusDot} />
+                    </TouchableOpacity>
+
+                    <View style={styles.heroTextGroup}>
+                      <Text style={styles.greetingSubText}>Good Morning,</Text>
+                      <Text style={styles.greetingNameText}>{patientDisplayName}</Text>
+                      <View style={styles.roleEmailRow}>
+                        <Text style={styles.roleBadgeText}>Patient</Text>
+                        <Text style={styles.emailDotSeparator}>{"\u2022"}</Text>
+                        <Ionicons name="mail-outline" size={12} color="rgba(255,255,255,0.9)" />
+                        <Text style={styles.heroEmailText} numberOfLines={1}>{patientDisplayEmail}</Text>
+                      </View>
+                    </View>
+                  </View>
+
+                  <View style={styles.heroActionButtonsRow}>
+                    <TouchableOpacity
+                      style={styles.heroIconBtn}
+                      onPress={handleEditProfile}
+                      activeOpacity={0.85}
+                    >
+                      <Ionicons name="person-outline" size={18} color="#0284C7" />
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.heroIconBtn}
+                      onPress={() => setShowConsentModal(true)}
+                      activeOpacity={0.85}
+                    >
+                      <Ionicons name="shield-checkmark-outline" size={18} color="#7C3AED" />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </LinearGradient>
+            </View>
+          </Animated.View>
+
+          {/* 4 Summary Stat Cards Grid */}
+          <Animated.View style={{ opacity: statsFade, transform: [{ translateY: statsSlide }] }}>
+            <View style={styles.statsGrid}>
+              <TouchableOpacity style={styles.statCardBlue} activeOpacity={0.8}>
+                <View style={styles.statTopRow}>
+                  <View style={[styles.statIconBox, { backgroundColor: "#E0F2FE" }]}>
+                    <Ionicons name="calendar-outline" size={20} color="#0284C7" />
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+                </View>
+                <Text style={styles.statLabel}>Upcoming Visits</Text>
+                <Text style={styles.statCount}>{upcomingVisitsCount}</Text>
               </TouchableOpacity>
 
-              <View style={styles.sectionHeaderRow}>
-                <Text style={styles.sectionTitle}>My Appointment Records</Text>
-                <TouchableOpacity style={styles.editProfileBtn} onPress={handleEditProfile} activeOpacity={0.8}>
-                  <Ionicons name="pencil-outline" size={14} color="#34D399" />
-                  <Text style={styles.editProfileText}>Edit Profile</Text>
+              <TouchableOpacity style={styles.statCardGreen} activeOpacity={0.8}>
+                <View style={styles.statTopRow}>
+                  <View style={[styles.statIconBox, { backgroundColor: "#D1FAE5" }]}>
+                    <Ionicons name="checkmark-circle-outline" size={20} color="#10B981" />
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+                </View>
+                <Text style={styles.statLabel}>Completed Visits</Text>
+                <Text style={styles.statCount}>{completedVisitsCount}</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity style={styles.statCardPurple} activeOpacity={0.8}>
+                <View style={styles.statTopRow}>
+                  <View style={[styles.statIconBox, { backgroundColor: "#F3E8FF" }]}>
+                    <Ionicons name="document-text-outline" size={20} color="#8B5CF6" />
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+                </View>
+                <Text style={styles.statLabel}>Prescriptions</Text>
+                <Text style={styles.statCount}>0</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity style={styles.statCardPink} activeOpacity={0.8}>
+                <View style={styles.statTopRow}>
+                  <View style={[styles.statIconBox, { backgroundColor: "#FCE7F3" }]}>
+                    <Ionicons name="heart-outline" size={20} color="#EC4899" />
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+                </View>
+                <Text style={styles.statLabel}>Health Records</Text>
+                <Text style={styles.statCount}>0</Text>
+              </TouchableOpacity>
+            </View>
+          </Animated.View>
+
+          <Animated.View style={{ opacity: cardsFade, transform: [{ translateY: cardsSlide }] }}>
+            {(needsProfile || isEditing) ? (
+              /* Profile Completion Form */
+              <View style={styles.profileFormPageWrapper}>
+                <View style={styles.profileFormHeaderGroup}>
+                  <Text style={styles.profileFormMainTitle}>Complete Your Profile</Text>
+                  <Text style={styles.profileFormMainSub}>
+                    Please provide your details so we can give you a better and more personalized healthcare experience.
+                  </Text>
+
+                  {/* Progress bar indicator */}
+                  <View style={styles.progressBarTrack}>
+                    <View style={styles.progressBarFill} />
+                  </View>
+                </View>
+
+                {/* Card 1: Hospital & Medical Details */}
+                <View style={styles.profileSectionCard}>
+                  <View style={styles.sectionHeaderTitleRow}>
+                    <View style={[styles.sectionHeaderBadge, { backgroundColor: "#E0F2FE" }]}>
+                      <Ionicons name="business" size={18} color="#0284C7" />
+                    </View>
+                    <Text style={styles.sectionCardTitleText}>Hospital & Medical Details</Text>
+                    <View style={styles.stepNumBadge}>
+                      <Text style={styles.stepNumText}>1</Text>
+                    </View>
+                  </View>
+
+                  <View style={{ marginTop: 14 }}>
+                    <CustomSelect
+                      label="Hospital Name *"
+                      value={selectedHospitalId}
+                      onValueChange={setSelectedHospitalId}
+                      placeholder="-- Select Hospital --"
+                      options={hospitals.map((h) => ({ label: h.hospitalName, value: h.id }))}
+                    />
+
+                    <CustomDatePicker
+                      label="Date of Birth *"
+                      value={dateOfBirth}
+                      onChange={setDateOfBirth}
+                      maximumDate={new Date()}
+                    />
+                  </View>
+                </View>
+
+                {/* Card 2: Emergency Contact */}
+                <View style={styles.profileSectionCard}>
+                  <View style={styles.sectionHeaderTitleRow}>
+                    <View style={[styles.sectionHeaderBadge, { backgroundColor: "#F3E8FF" }]}>
+                      <Ionicons name="person" size={18} color="#7C3AED" />
+                    </View>
+                    <Text style={styles.sectionCardTitleText}>Emergency Contact</Text>
+                    <View style={styles.stepNumBadge}>
+                      <Text style={styles.stepNumText}>2</Text>
+                    </View>
+                  </View>
+
+                  <View style={{ marginTop: 14 }}>
+                    <CustomInput label="Emergency Contact Name *" placeholder="John Doe" value={emergencyContactName} onChangeText={setEmergencyContactName} />
+                    <View style={styles.formRowGroup}>
+                      <View style={{ flex: 1 }}>
+                        <CustomInput label="Emergency Phone *" placeholder="+91 98765 43210" value={emergencyContactPhone} onChangeText={setEmergencyContactPhone} keyboardType="phone-pad" maxLength={10} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <CustomInput label="Relationship *" placeholder="Father / Spouse" value={relationship} onChangeText={setRelationship} />
+                      </View>
+                    </View>
+                  </View>
+                </View>
+
+                {/* Card 3: Residential Address */}
+                <View style={styles.profileSectionCard}>
+                  <View style={styles.sectionHeaderTitleRow}>
+                    <View style={[styles.sectionHeaderBadge, { backgroundColor: "#E0E7FF" }]}>
+                      <Ionicons name="location" size={18} color="#4338CA" />
+                    </View>
+                    <Text style={styles.sectionCardTitleText}>Residential Address</Text>
+                    <View style={styles.stepNumBadge}>
+                      <Text style={styles.stepNumText}>3</Text>
+                    </View>
+                  </View>
+
+                  <View style={{ marginTop: 14 }}>
+                    <CustomInput label="Address *" placeholder="123 Main Street" value={address} onChangeText={setAddress} />
+                    <View style={styles.formRowGroup}>
+                      <View style={{ flex: 1 }}>
+                        <CustomInput label="City *" placeholder="City" value={city} onChangeText={setCity} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <CustomInput label="State *" placeholder="State" value={state} onChangeText={setState} />
+                      </View>
+                    </View>
+                    <CustomInput label="Pincode *" placeholder="560001" value={postalCode} onChangeText={setPostalCode} keyboardType="numeric" maxLength={6} />
+                  </View>
+                </View>
+
+                {/* Primary Action Button */}
+                <TouchableOpacity
+                  style={styles.saveProfileGradientBtn}
+                  onPress={handleSaveProfile}
+                  activeOpacity={0.85}
+                  disabled={savingProfile}
+                >
+                  {savingProfile ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <Ionicons name="save-outline" size={18} color="#FFFFFF" />
+                      <Text style={styles.saveProfileGradientBtnText}>Save & Continue</Text>
+                      <Ionicons name="chevron-forward" size={16} color="#FFFFFF" />
+                    </>
+                  )}
                 </TouchableOpacity>
               </View>
-
-              {appointments.length === 0 ? (
-                <View style={styles.emptyCard}>
-                  <Text style={styles.emptyText}>No appointments booked yet.</Text>
-                </View>
-              ) : (
-                <View style={styles.listContainer}>
-                  {appointments.map((appt) => (
-                    <View key={appt.id} style={styles.apptCard}>
-                      <View style={styles.cardHeader}>
-                        <Text style={styles.doctorName}>Dr. {appt.doctorName}</Text>
-                        <Text style={[styles.apptStatus, appt.appointmentStatus === "CANCELLED" ? styles.apptStatusCancelled : appt.appointmentStatus === "COMPLETED" ? styles.apptStatusCompleted : {}]}>
-                          {appt.appointmentStatus}
-                        </Text>
-                      </View>
-                      <Text style={styles.deptName}>{appt.departmentName} • {appt.hospitalName}</Text>
-                      <View style={styles.metaRow}>
-                        <Text style={styles.dateText}>📅 {appt.appointmentDate}</Text>
-                        <Text style={styles.timeText}>⏰ {appt.appointmentTime}</Text>
-                      </View>
-                      {(appt.appointmentStatus === "SCHEDULED" || appt.appointmentStatus === "CHECKED_IN") && (
-                        <TouchableOpacity
-                          style={styles.cancelApptBtn}
-                          onPress={() => handleCancelAppointment(appt.id)}
-                          disabled={cancellingId === appt.id}
-                          activeOpacity={0.8}
-                        >
-                          {cancellingId === appt.id
-                            ? <ActivityIndicator size="small" color="#EF4444" />
-                            : <Text style={styles.cancelApptBtnText}>✕ Cancel Appointment</Text>
-                          }
-                        </TouchableOpacity>
-                      )}
+            ) : (
+              /* My Appointment Records Section */
+              <View style={styles.mainSectionCard}>
+                <View style={styles.sectionHeaderRow}>
+                  <View style={styles.sectionTitleGroup}>
+                    <View style={[styles.sectionIconCircle, { backgroundColor: "#E0F2FE" }]}>
+                      <Ionicons name="calendar-outline" size={20} color="#0284C7" />
                     </View>
-                  ))}
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.sectionTitleText}>My Appointment Records</Text>
+                      <Text style={styles.sectionSubText}>View and manage your past and upcoming appointments</Text>
+                    </View>
+                  </View>
                 </View>
-              )}
-            </>
-          )}
+
+                {appointments.length === 0 ? (
+                  <View style={styles.emptyGraphicCard}>
+                    <View style={styles.graphicCircleBlue}>
+                      <Ionicons name="calendar-clear-outline" size={44} color="#0284C7" />
+                    </View>
+                    <Text style={styles.graphicTitle}>No appointments booked yet.</Text>
+                    <Text style={styles.graphicSub}>Schedule your next appointment with your doctor.</Text>
+
+                    <TouchableOpacity
+                      style={styles.bookAppointmentOutlineBtn}
+                      onPress={() => setShowBookingModal(true)}
+                      activeOpacity={0.85}
+                    >
+                      <Ionicons name="calendar-outline" size={16} color="#0284C7" />
+                      <Text style={styles.bookAppointmentOutlineBtnText}>Book Appointment</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <View style={styles.appointmentsList}>
+                    {appointments.map(appt => (
+                      <View key={appt.id} style={styles.appointmentItemCard}>
+                        <View style={styles.apptHeaderRow}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.apptDocName}>
+                              {appt.doctorName
+                                ? (appt.doctorName.startsWith("Dr.") ? appt.doctorName : `Dr. ${appt.doctorName}`)
+                                : "Doctor"}
+                            </Text>
+                            <Text style={styles.apptDeptText}>{appt.departmentName || "General Consultation"}</Text>
+                          </View>
+                          <View style={styles.statusBadgePill}>
+                            <Text style={styles.statusBadgePillText}>{appt.appointmentStatus}</Text>
+                          </View>
+                        </View>
+
+                        <View style={styles.apptMetaRow}>
+                          <View style={styles.apptMetaItem}>
+                            <Ionicons name="calendar-outline" size={13} color="#64748B" />
+                            <Text style={styles.apptMetaText}>{appt.appointmentDate || "-"}</Text>
+                          </View>
+                          <View style={styles.apptMetaItem}>
+                            <Ionicons name="time-outline" size={13} color="#64748B" />
+                            <Text style={styles.apptMetaText}>{appt.appointmentTime || "-"}</Text>
+                          </View>
+                        </View>
+
+                        {appt.appointmentStatus === "SCHEDULED" && (
+                          <TouchableOpacity
+                            style={styles.cancelApptBtn}
+                            onPress={() => handleCancelAppointment(appt.id)}
+                            disabled={cancellingId === appt.id}
+                          >
+                            {cancellingId === appt.id ? (
+                              <ActivityIndicator size="small" color="#DC2626" />
+                            ) : (
+                              <Text style={styles.cancelApptBtnText}>Cancel Appointment</Text>
+                            )}
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </View>
+            )}
+          </Animated.View>
 
         </ScrollView>
 
+        {/* Bottom Nav Bar */}
+        <View style={styles.bottomTabBar}>
+          <TouchableOpacity
+            style={styles.tabItem}
+            onPress={() => {
+              setIsEditing(false);
+              setActiveTab("home");
+            }}
+          >
+            <Ionicons name="home" size={22} color={activeTab === "home" ? "#0EA5E9" : "#94A3B8"} />
+            <Text style={[styles.tabLabel, activeTab === "home" ? styles.tabLabelActive : null]}>Home</Text>
+            {activeTab === "home" && <View style={styles.tabActiveIndicator} />}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.tabItem}
+            onPress={() => setShowBookingModal(true)}
+          >
+            <Ionicons name="calendar-outline" size={22} color="#94A3B8" />
+            <Text style={styles.tabLabel}>Appointments</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.tabItem}
+            onPress={() => Toast.show({ type: "info", text1: "Records", text2: "Health records section." })}
+          >
+            <Ionicons name="document-text-outline" size={22} color="#94A3B8" />
+            <Text style={styles.tabLabel}>Records</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.tabItem}
+            onPress={() => router.push("/patient/privacy-settings")}
+          >
+            <Ionicons name="shield-outline" size={22} color="#94A3B8" />
+            <Text style={styles.tabLabel}>Privacy</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.tabItem}
+            onPress={handleEditProfile}
+          >
+            <Ionicons name="person-outline" size={22} color={activeTab === "profile" ? "#0EA5E9" : "#94A3B8"} />
+            <Text style={[styles.tabLabel, activeTab === "profile" ? styles.tabLabelActive : null]}>Profile</Text>
+            {activeTab === "profile" && <View style={styles.tabActiveIndicator} />}
+          </TouchableOpacity>
+        </View>
+
+        {/* Book Appointment Modal */}
         <Modal
           visible={showBookingModal}
           transparent={true}
@@ -521,177 +1011,966 @@ export default function PatientHomeScreen() {
           onRequestClose={() => setShowBookingModal(false)}
         >
           <View style={styles.modalOverlay}>
-            <View style={styles.modalContainer}>
+            <View style={styles.modalCardContainer}>
               <View style={styles.modalHeaderRow}>
                 <Text style={styles.modalTitle}>Book Appointment</Text>
-                <TouchableOpacity
-                  onPress={() => setShowBookingModal(false)}
-                  style={styles.modalCloseIconBtn}
-                >
+                <TouchableOpacity onPress={() => setShowBookingModal(false)} style={styles.closeIconBtn}>
                   <Ionicons name="close" size={20} color="#64748B" />
                 </TouchableOpacity>
               </View>
-              <Text style={styles.modalSubtitle}>Schedule a consultation with a doctor.</Text>
 
-              <View style={{ marginBottom: 16 }}>
-                <Text style={styles.fieldLabel}>Select Doctor *</Text>
-                <View style={styles.pickerWrapper}>
-                  <Picker
-                    selectedValue={bookingDoctorId}
-                    onValueChange={(val: any) => setBookingDoctorId(val)}
-                    dropdownIconColor="#64748B"
-                    style={{ color: "#0F172A", height: 50, borderWidth: 0, backgroundColor: "transparent", outlineStyle: 'none' } as any}
-                  >
-                    <Picker.Item label="-- Select Doctor --" value="" color="#64748B" />
-                    {doctors.map(d => (
-                      <Picker.Item key={d.id} label={`Dr. ${d.accountName} (${d.specialization})`} value={d.id} color="#0F172A" />
-                    ))}
-                  </Picker>
-                </View>
-              </View>
-
-              <CustomInput
-                label="Appointment Date *"
-                placeholder="YYYY-MM-DD"
-                value={bookingDate}
-                onChangeText={setBookingDate}
-                darkTheme={true}
-                {...{ type: "date" } as any}
-              />
-
-              <CustomInput
-                label="Appointment Time *"
-                placeholder="HH:MM"
-                value={bookingTime}
-                onChangeText={setBookingTime}
-                darkTheme={true}
-                {...{ type: "time" } as any}
-              />
-
-              <CustomInput
-                label="Reason for Visit"
-                placeholder="e.g. Regular Checkup"
-                value={bookingReason}
-                onChangeText={setBookingReason}
-                darkTheme={true}
-              />
-
-              <View style={styles.modalButtonRow}>
-                <TouchableOpacity
-                  style={styles.modalCancelBtn}
-                  onPress={() => setShowBookingModal(false)}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.modalCancelText}>Cancel</Text>
-                </TouchableOpacity>
-
-                <PrimaryButton
-                  title="Confirm Booking"
-                  onPress={handleCreateAppointment}
-                  loading={bookingLoading}
-                  style={styles.modalSubmitBtn}
+              <ScrollView style={{ maxHeight: 480, marginTop: 10 }} showsVerticalScrollIndicator={false}>
+                <CustomSelect
+                  label="Select Doctor *"
+                  value={bookingDoctorId}
+                  onValueChange={(val) => {
+                    setBookingDoctorId(val);
+                    if (val && bookingDate) {
+                      void loadAvailableSlots(val, bookingDate);
+                    }
+                  }}
+                  placeholder="-- Select Doctor --"
+                  options={doctors.map(d => {
+                    const fullNameFromParts = [d.firstName, d.middleName, d.lastName].filter(Boolean).join(" ");
+                    const rawName = d.accountName || d.fullName || d.name || fullNameFromParts || d.userName || "";
+                    const cleanedName = rawName.replace(/^Dr\.\s*/i, "").trim();
+                    const doctorName = cleanedName ? `Dr. ${cleanedName}` : `Doctor #${d.id ? String(d.id).slice(0, 6) : "N/A"}`;
+                    const spec = d.specialization ? ` (${d.specialization})` : "";
+                    return { label: `${doctorName}${spec}`, value: String(d.id || "") };
+                  })}
                 />
-              </View>
+
+                <CustomDatePicker
+                  label="Appointment Date *"
+                  value={bookingDate}
+                  onChange={(d) => {
+                    setBookingDate(d);
+                    if (bookingDoctorId && d) {
+                      void loadAvailableSlots(bookingDoctorId, d);
+                    }
+                  }}
+                  minimumDate={new Date()}
+                />
+
+                {loadingSlots ? (
+                  <ActivityIndicator size="small" color="#0284C7" style={{ marginVertical: 10 }} />
+                ) : Boolean(bookingDoctorId && bookingDate) ? (
+                  <CustomSelect
+                    label="Available Time Slot *"
+                    value={bookingTime}
+                    onValueChange={setBookingTime}
+                    placeholder="-- Select Time Slot --"
+                    options={availableSlots.map(s => ({ label: s, value: s }))}
+                  />
+                ) : null}
+
+                <CustomInput
+                  label="Reason for Visit / Remarks"
+                  placeholder="Briefly describe symptoms or reason..."
+                  value={bookingReason}
+                  onChangeText={setBookingReason}
+                  multiline
+                />
+
+                <View style={styles.modalButtonRow}>
+                  <TouchableOpacity onPress={() => setShowBookingModal(false)} style={styles.modalCancelBtn}>
+                    <Text style={styles.modalCancelText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <PrimaryButton
+                    title="Confirm Booking"
+                    onPress={handleCreateAppointment}
+                    loading={bookingLoading}
+                    style={{ flex: 1 }}
+                  />
+                </View>
+              </ScrollView>
             </View>
           </View>
         </Modal>
+
+        <AppointmentConsentModal
+          visible={showConsentModal}
+          onCancel={() => {
+            setShowConsentModal(false);
+            setPendingAppointmentAfterConsent(false);
+          }}
+          onGranted={handleConsentGranted}
+        />
+
+        {/* Profile Image & Crop Modal */}
+        <ImageCropperModal
+          visible={showImageCropModal}
+          imageUri={tempImageUri}
+          onCancel={() => {
+            setShowImageCropModal(false);
+            setTempImageUri(null);
+          }}
+          onCropComplete={(croppedDataUrl: string) => {
+            setProfileImageUri(croppedDataUrl);
+            setShowImageCropModal(false);
+            setTempImageUri(null);
+            Toast.show({
+              type: "success",
+              text1: "Crop Applied",
+              text2: "Profile picture updated successfully!",
+            });
+          }}
+        />
       </LinearGradient>
+      <Toast />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F8FAFC", overflow: "hidden" },
+  container: { flex: 1, backgroundColor: "#F4F8FC" },
   gradientContainer: { flex: 1 },
-  scrollContent: { padding: 22, maxWidth: 640, alignSelf: "center", width: "100%" },
-  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "#F8FAFC" },
-  header: {
+  scrollContent: { paddingHorizontal: 18, paddingTop: 16, paddingBottom: 90, maxWidth: 640, alignSelf: "center", width: "100%" },
+  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "#F4F8FC" },
+  loadingText: { marginTop: 12, fontSize: 14, color: "#64748B", fontWeight: "600" },
+
+  // Top Navbar Styles
+  topNavbar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 16,
+  },
+  logoRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  logoIconContainer: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: "#E0F2FE",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  logoTitleBold: {
+    fontSize: 20,
+    fontWeight: "900",
+    color: "#0F172A",
+    letterSpacing: -0.5,
+  },
+  logoTitleTeal: {
+    fontSize: 20,
+    fontWeight: "900",
+    color: "#0EA5E9",
+    letterSpacing: -0.5,
+  },
+  logoSubtext: {
+    fontSize: 11,
+    color: "#64748B",
+    fontWeight: "600",
+    marginTop: -2,
+  },
+  topNavbarRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  notificationBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    position: "relative",
+    shadowColor: "#94A3B8",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  notificationDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#EF4444",
+    position: "absolute",
+    top: 10,
+    right: 11,
+    borderWidth: 1.5,
+    borderColor: "#FFFFFF",
+  },
+  topLogoutBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 20,
+    shadowColor: "#94A3B8",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  topLogoutText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#334155",
+  },
+
+  // Hero Banner Card
+  heroBannerCard: {
+    borderRadius: 24,
+    overflow: "hidden",
+    marginBottom: 18,
+    shadowColor: "#0284C7",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  heroBannerGradient: {
+    paddingHorizontal: 20,
+    paddingVertical: 18,
+  },
+  heroMainRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 14,
+  },
+  heroLeftInfo: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    flex: 1,
+  },
+  avatarWrapper: {
+    position: "relative",
+  },
+  avatarCircleBg: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2.5,
+    borderColor: "rgba(255,255,255,0.45)",
+    overflow: "hidden",
+  },
+  onlineStatusDot: {
+    width: 13,
+    height: 13,
+    borderRadius: 6.5,
+    backgroundColor: "#10B981",
+    position: "absolute",
+    bottom: 2,
+    right: 2,
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
+  },
+  heroTextGroup: {
+    flex: 1,
+    justifyContent: "center",
+  },
+  greetingSubText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "rgba(255, 255, 255, 0.85)",
+  },
+  greetingNameText: {
+    fontSize: 20,
+    fontWeight: "800",
+    color: "#FFFFFF",
+    marginVertical: 1,
+    letterSpacing: -0.3,
+  },
+  roleEmailRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    marginTop: 2,
+    flexWrap: "nowrap",
+  },
+  roleBadgeText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "rgba(255, 255, 255, 0.95)",
+  },
+  emailDotSeparator: {
+    color: "rgba(255, 255, 255, 0.6)",
+    fontSize: 12,
+  },
+  heroEmailText: {
+    fontSize: 12,
+    color: "rgba(255, 255, 255, 0.9)",
+    fontWeight: "500",
+    flexShrink: 1,
+  },
+  heroActionButtonsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  heroIconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+
+  // 4 Summary Stat Cards Grid
+  statsGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    rowGap: 12,
+    marginBottom: 18,
+  },
+  statCardBlue: {
+    width: "48.5%",
+    backgroundColor: "#F0F9FF",
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: "#E0F2FE",
+  },
+  statCardGreen: {
+    width: "48.5%",
+    backgroundColor: "#ECFDF5",
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: "#D1FAE5",
+  },
+  statCardPurple: {
+    width: "48.5%",
+    backgroundColor: "#F5F3FF",
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: "#DDD6FE",
+  },
+  statCardPink: {
+    width: "48.5%",
+    backgroundColor: "#FDF2F8",
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: "#FCE7F3",
+  },
+  statTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 10,
+  },
+  statIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  statLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#475569",
+    marginBottom: 2,
+  },
+  statCount: {
+    fontSize: 22,
+    fontWeight: "900",
+    color: "#0F172A",
+  },
+
+  // Main Section Cards
+  mainSectionCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 22,
+    padding: 18,
+    marginBottom: 18,
+    borderWidth: 1,
+    borderColor: "rgba(226, 232, 240, 0.8)",
+    shadowColor: "#64748B",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  sectionHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 16,
+    gap: 10,
+  },
+  sectionTitleGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    flex: 1,
+  },
+  sectionIconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sectionTitleText: {
+    fontSize: 15,
+    fontWeight: "800",
+    color: "#0F172A",
+    letterSpacing: -0.3,
+  },
+  sectionSubText: {
+    fontSize: 12,
+    color: "#64748B",
+    marginTop: 1,
+  },
+  bookAppointmentTealBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "#0EA5E9",
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 14,
+  },
+  bookAppointmentTealBtnText: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+
+  // Empty Graphic Cards
+  emptyGraphicCard: {
+    backgroundColor: "#F8FAFC",
+    borderRadius: 18,
+    padding: 24,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#F1F5F9",
+  },
+  graphicCircleBlue: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    backgroundColor: "#E0F2FE",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 14,
+  },
+  graphicTitle: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: "#0F172A",
+    marginBottom: 4,
+  },
+  graphicSub: {
+    fontSize: 13,
+    color: "#64748B",
+    textAlign: "center",
+    lineHeight: 18,
+    marginBottom: 16,
+  },
+  bookAppointmentOutlineBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderWidth: 1.5,
+    borderColor: "#0284C7",
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 14,
+    backgroundColor: "#FFFFFF",
+  },
+  bookAppointmentOutlineBtnText: {
+    color: "#0284C7",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+
+  // Appointment Items
+  appointmentsList: { gap: 12 },
+  appointmentItemCard: {
+    backgroundColor: "#F8FAFC",
+    padding: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+  },
+  apptHeaderRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    backgroundColor: "rgba(255, 255, 255, 0.7)",
-    padding: 20,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: "rgba(52, 211, 153, 0.5)",
-    marginBottom: 20,
-    shadowColor: "#94A3B8",
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.15,
-    shadowRadius: 18,
-    elevation: 6,
   },
-  iconBtn: {
-    padding: 8,
+  apptDocName: { fontSize: 16, fontWeight: "800", color: "#0F172A" },
+  apptDeptText: { fontSize: 13, color: "#64748B", marginTop: 2 },
+  statusBadgePill: {
+    backgroundColor: "#E0F2FE",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     borderRadius: 8,
-    backgroundColor: "rgba(255, 255, 255, 0.5)",
-    borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.05)",
   },
-  portalBadge: { fontSize: 12, fontWeight: "800", color: "#34D399", marginBottom: 4, letterSpacing: 0.5 },
-  welcomeTitle: { fontSize: 24, fontWeight: "800", color: "#0F172A" },
-  userEmail: { fontSize: 13, color: "#475569", marginTop: 2 },
-  profileMeta: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
-  metaText: { fontSize: 12, backgroundColor: "rgba(16, 185, 129, 0.1)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, color: "#34D399", fontWeight: "700", borderWidth: 1, borderColor: "rgba(52, 211, 153, 0.3)" },
-  logoutBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(0, 0, 0, 0.04)", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, borderWidth: 1, borderColor: "rgba(0, 0, 0, 0.08)" },
-  logoutText: { fontSize: 13, fontWeight: "700", color: "#0284C7" },
-  summaryCard: {
-    flexDirection: "row",
-    backgroundColor: "rgba(255, 255, 255, 0.7)",
-    borderRadius: 20,
-    padding: 20,
-    justifyContent: "space-around",
+  statusBadgePillText: { fontSize: 11, fontWeight: "700", color: "#0284C7" },
+  apptMetaRow: { flexDirection: "row", gap: 16, marginTop: 10 },
+  apptMetaItem: { flexDirection: "row", alignItems: "center", gap: 4 },
+  apptMetaText: { fontSize: 12, color: "#64748B", fontWeight: "600" },
+  cancelApptBtn: {
+    marginTop: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
     alignItems: "center",
+    backgroundColor: "#FEF2F2",
     borderWidth: 1,
-    borderColor: "rgba(52, 211, 153, 0.5)",
-    marginBottom: 24,
-    shadowColor: "#94A3B8",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.15,
-    shadowRadius: 14,
-    elevation: 4,
+    borderColor: "#FECACA",
   },
-  statBox: { alignItems: "center" },
-  statNum: { fontSize: 28, fontWeight: "800", color: "#34D399" },
-  statLabel: { fontSize: 12, color: "#64748B", marginTop: 2, fontWeight: "600" },
-  statDivider: { width: 1, height: 32, backgroundColor: "rgba(0, 0, 0, 0.05)" },
-  sectionHeaderRow: { marginBottom: 14, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  sectionTitle: { fontSize: 18, fontWeight: "800", color: "#0F172A", letterSpacing: -0.3 },
-  editProfileBtn: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "rgba(16, 185, 129, 0.1)", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: "rgba(52, 211, 153, 0.3)" },
-  editProfileText: { fontSize: 12, fontWeight: "700", color: "#34D399" },
-  emptyCard: { backgroundColor: "rgba(255, 255, 255, 0.7)", borderRadius: 16, padding: 24, alignItems: "center", borderWidth: 1, borderColor: "rgba(0, 0, 0, 0.1)" },
-  emptyText: { color: "#64748B", fontSize: 14 },
-  listContainer: { gap: 14 },
-  apptCard: { backgroundColor: "rgba(255, 255, 255, 0.7)", borderRadius: 18, padding: 18, borderWidth: 1, borderColor: "rgba(0, 0, 0, 0.1)" },
-  cardHeader: { flexDirection: "row", justifyContent: "space-between", marginBottom: 6 },
-  doctorName: { fontSize: 17, fontWeight: "800", color: "#0F172A" },
-  apptStatus: { fontSize: 12, fontWeight: "800", color: "#34D399", backgroundColor: "rgba(16, 185, 129, 0.1)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: "rgba(52, 211, 153, 0.3)" },
-  deptName: { fontSize: 13, color: "#475569", marginBottom: 12 },
-  metaRow: { flexDirection: "row", gap: 16, marginTop: 4 },
-  dateText: { fontSize: 12, color: "#64748B", fontWeight: "600" },
-  timeText: { fontSize: 12, color: "#64748B", fontWeight: "600" },
-  cancelApptBtn: { marginTop: 12, borderWidth: 1, borderColor: "rgba(239,68,68,0.4)", borderRadius: 10, paddingVertical: 8, alignItems: "center", backgroundColor: "rgba(239,68,68,0.06)" },
-  cancelApptBtnText: { color: "#EF4444", fontSize: 13, fontWeight: "700" },
-  apptStatusCancelled: { color: "#EF4444", backgroundColor: "rgba(239,68,68,0.1)", borderColor: "rgba(239,68,68,0.3)" },
-  apptStatusCompleted: { color: "#34D399", backgroundColor: "rgba(16,185,129,0.1)", borderColor: "rgba(52,211,153,0.3)" },
-  formCard: { backgroundColor: "rgba(255, 255, 255, 0.7)", borderRadius: 20, padding: 20, borderWidth: 1, borderColor: "rgba(52, 211, 153, 0.5)", shadowColor: "#94A3B8", shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.15, shadowRadius: 20, elevation: 8, marginBottom: 20 },
-  sectionHeader: { fontSize: 16, fontWeight: "800", color: "#34D399", marginTop: 10, marginBottom: 14 },
-  formDivider: { height: 1, backgroundColor: "rgba(0, 0, 0, 0.05)", marginVertical: 18 },
-  fieldLabel: { fontSize: 14, fontWeight: "600", color: "#334155", marginBottom: 6 },
-  pickerWrapper: { borderWidth: 1, borderColor: "rgba(0, 0, 0, 0.1)", borderRadius: 12, backgroundColor: "rgba(255, 255, 255, 0.7)", overflow: "hidden", height: 50, justifyContent: "center" },
-  textInput: { borderWidth: 1, borderColor: "rgba(0, 0, 0, 0.1)", borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: "rgba(255, 255, 255, 0.7)", fontSize: 14, color: "#0F172A", marginBottom: 12 },
-  cancelBtn: { marginTop: 12, alignItems: "center", paddingVertical: 12 },
-  cancelBtnText: { color: "#64748B", fontWeight: "600", fontSize: 15 },
-  bookAppointmentBtn: { backgroundColor: "#34D399", paddingVertical: 14, borderRadius: 16, alignItems: "center", marginBottom: 20, shadowColor: "#34D399", shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.35, shadowRadius: 14, elevation: 6 },
-  bookAppointmentBtnText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700", letterSpacing: 0.3 },
-  modalOverlay: { flex: 1, backgroundColor: "rgba(15, 23, 42, 0.4)", justifyContent: "center", alignItems: "center", paddingHorizontal: 20 },
-  modalContainer: { backgroundColor: "rgba(255, 255, 255, 0.95)", borderRadius: 24, padding: 24, width: "100%", maxWidth: 460, borderWidth: 1, borderColor: "rgba(0, 0, 0, 0.1)", shadowColor: "#94A3B8", shadowOffset: { width: 0, height: 16 }, shadowOpacity: 0.25, shadowRadius: 24, elevation: 12 },
+  cancelApptBtnText: { color: "#DC2626", fontSize: 13, fontWeight: "700" },
+
+  // Privacy & Consent Settings (Image 2 Toggle Styling)
+  manageSettingsBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#F3E8FF",
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#DDD6FE",
+  },
+  manageSettingsBtnText: { fontSize: 12, fontWeight: "700", color: "#7C3AED" },
+  consentItemsContainer: { gap: 12 },
+  consentCardRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#F8FAFC",
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+  },
+  consentItemTitle: { fontSize: 15, fontWeight: "800", color: "#0F172A" },
+  consentItemSub: { fontSize: 12, color: "#64748B", marginTop: 2 },
+  consentActionPillsGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  consentPillBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  consentPillRevokedActive: {
+    backgroundColor: "#FEE2E2",
+    borderColor: "#FCA5A5",
+  },
+  consentPillRevokedInactive: {
+    backgroundColor: "#FFFFFF",
+    borderColor: "#CBD5E1",
+  },
+  consentPillTextRevokedActive: {
+    color: "#DC2626",
+    fontWeight: "800",
+    fontSize: 12,
+  },
+  consentPillTextRevokedInactive: {
+    color: "#94A3B8",
+    fontWeight: "600",
+    fontSize: 12,
+  },
+  consentPillGrantActive: {
+    backgroundColor: "#ECFDF5",
+    borderColor: "#6EE7B7",
+  },
+  consentPillGrantInactive: {
+    backgroundColor: "#FFFFFF",
+    borderColor: "#CBD5E1",
+  },
+  consentPillTextGrantActive: {
+    color: "#059669",
+    fontWeight: "800",
+    fontSize: 12,
+  },
+  consentPillTextGrantInactive: {
+    color: "#94A3B8",
+    fontWeight: "600",
+    fontSize: 12,
+  },
+
+  // Bottom Navigation Bar
+  bottomTabBar: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 64,
+    backgroundColor: "#FFFFFF",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-around",
+    borderTopWidth: 1,
+    borderTopColor: "#E2E8F0",
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 10,
+  },
+  tabItem: {
+    alignItems: "center",
+    justifyContent: "center",
+    flex: 1,
+    position: "relative",
+    height: "100%",
+  },
+  tabLabel: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: "#94A3B8",
+    marginTop: 2,
+  },
+  tabLabelActive: {
+    color: "#0EA5E9",
+    fontWeight: "700",
+  },
+  tabActiveIndicator: {
+    position: "absolute",
+    bottom: 0,
+    width: 24,
+    height: 3,
+    backgroundColor: "#0EA5E9",
+    borderRadius: 1.5,
+  },
+
+  // Modals & Profile Page
+  modalOverlay: { flex: 1, backgroundColor: "rgba(15, 23, 42, 0.45)", justifyContent: "center", alignItems: "center", padding: 18 },
+  modalCardContainer: { backgroundColor: "#FFFFFF", borderRadius: 24, padding: 20, width: "100%", maxWidth: 480 },
   modalHeaderRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  modalCloseIconBtn: { padding: 4 },
-  modalTitle: { fontSize: 22, fontWeight: "800", color: "#0F172A", marginBottom: 4 },
-  modalSubtitle: { fontSize: 13, color: "#475569", marginBottom: 16 },
-  modalButtonRow: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 12, marginTop: 18 },
-  modalCancelBtn: { paddingHorizontal: 18, paddingVertical: 12, borderRadius: 14, backgroundColor: "rgba(0, 0, 0, 0.05)", borderWidth: 1, borderColor: "rgba(0, 0, 0, 0.1)" },
-  modalCancelText: { color: "#475569", fontSize: 14, fontWeight: "700" },
-  modalSubmitBtn: { backgroundColor: "#34D399", paddingHorizontal: 20 },
+  closeIconBtn: { padding: 4 },
+  modalTitle: { fontSize: 20, fontWeight: "800", color: "#0F172A" },
+  modalButtonRow: { flexDirection: "row", gap: 10, marginTop: 16 },
+  modalCancelBtn: { flex: 1, paddingVertical: 12, borderRadius: 12, backgroundColor: "#F1F5F9", alignItems: "center" },
+  modalCancelText: { color: "#475569", fontWeight: "700" },
+  // Complete Your Profile Form Redesign Styles
+  profileFormPageWrapper: {
+    gap: 16,
+    marginBottom: 24,
+  },
+  profileFormHeaderGroup: {
+    marginBottom: 4,
+  },
+  profileFormMainTitle: {
+    fontSize: 22,
+    fontWeight: "800",
+    color: "#0F172A",
+    letterSpacing: -0.3,
+  },
+  profileFormMainSub: {
+    fontSize: 13,
+    color: "#64748B",
+    marginTop: 4,
+    lineHeight: 19,
+  },
+  progressBarTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#E2E8F0",
+    marginTop: 12,
+    overflow: "hidden",
+    width: "100%",
+  },
+  progressBarFill: {
+    width: "50%",
+    height: "100%",
+    backgroundColor: "#0EA5E9",
+    borderRadius: 3,
+  },
+
+  profileSectionCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 22,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: "rgba(226, 232, 240, 0.9)",
+    shadowColor: "#0EA5E9",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  sectionHeaderTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  sectionHeaderBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sectionCardTitleText: {
+    flex: 1,
+    fontSize: 16,
+    fontWeight: "800",
+    color: "#0F172A",
+  },
+  stepNumBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: "#E0F2FE",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stepNumText: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: "#0284C7",
+  },
+  formRowGroup: {
+    flexDirection: "row",
+    gap: 12,
+  },
+  fieldLabel: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#334155",
+    marginBottom: 6,
+  },
+  pickerContainer: {
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: "#CBD5E1",
+    borderRadius: 12,
+    overflow: "hidden",
+    justifyContent: "center",
+    marginBottom: 12,
+  },
+
+  saveProfileGradientBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    minHeight: 52,
+    borderRadius: 26,
+    backgroundColor: "#0EA5E9",
+    marginTop: 8,
+    shadowColor: "#0EA5E9",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 5,
+  },
+  saveProfileGradientBtnText: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: "800",
+  },
+
+  cameraIconBadge: {
+    position: "absolute",
+    top: -2,
+    right: -2,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: "#0284C7",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
+  },
+
+  // Crop Modal Styles
+  cropModalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.6)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 18,
+  },
+  cropModalContainer: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 24,
+    padding: 20,
+    width: "100%",
+    maxWidth: 420,
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  cropModalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    marginBottom: 16,
+  },
+  cropModalTitle: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: "#0F172A",
+  },
+  cropModalSubtitle: {
+    fontSize: 12,
+    color: "#64748B",
+    marginTop: 2,
+  },
+  cropModalCloseXBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "#F1F5F9",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cropPreviewArea: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 14,
+  },
+  cropCircleFrame: {
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    borderWidth: 3,
+    borderColor: "#0EA5E9",
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#F8FAFC",
+  },
+  cropPreviewImage: {
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+  },
+  dragHelpText: {
+    fontSize: 12,
+    color: "#64748B",
+    marginTop: 8,
+    fontWeight: "600",
+  },
+  cropControlBlock: {
+    marginVertical: 12,
+    gap: 14,
+  },
+  controlSectionLabel: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "#64748B",
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+    textAlign: "center",
+    marginBottom: 6,
+  },
+  panPadContainer: {
+    alignItems: "center",
+  },
+  panPadRow: {
+    flexDirection: "row",
+    justifyContent: "center",
+  },
+  panPadRowMiddle: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginVertical: 4,
+  },
+  panBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "#E0F2FE",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  panCenterBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "#F1F5F9",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  zoomControlsContainer: {
+    alignItems: "center",
+  },
+  cropControlRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 16,
+  },
+  zoomControlBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "#E0F2FE",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  zoomText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#0F172A",
+    minWidth: 70,
+    textAlign: "center",
+  },
+  cropModalFooterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginTop: 14,
+  },
+  cropModalFooterCancelBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: "#F1F5F9",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cropModalFooterCancelText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#475569",
+  },
+  cropModalFooterSaveBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: "#0284C7",
+    shadowColor: "#0284C7",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  cropModalFooterSaveText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#FFFFFF",
+  },
 });

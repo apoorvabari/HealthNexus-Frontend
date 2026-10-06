@@ -78,3 +78,22 @@ export const getBillingReceipt = async (
 
   return response.data;
 };
+
+export const getBillingByAppointmentId = async (
+  appointmentId: string,
+): Promise<BillingResponse> => {
+  const response = await api.get<BillingResponse>(
+    `/api/billing/appointment/${appointmentId}`,
+  );
+  return response.data;
+};
+
+export const generateInvoice = async (
+  appointmentId: string,
+): Promise<BillingResponse> => {
+  const response = await api.post<BillingResponse>(
+    "/api/billing/generate",
+    { appointmentId },
+  );
+  return response.data;
+};

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   View,
   Text,
@@ -13,53 +13,77 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 
 import { verifyEmail } from "../src/services/UserService";
+import MathCaptcha, { MathCaptchaRef } from "../src/components/inputs/MathCaptcha";
 
 export default function VerifyEmailScreen() {
   const router = useRouter();
   const { token, email } = useLocalSearchParams<{ token?: string; email?: string }>();
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [message, setMessage] = useState("");
+  const [captchaInput, setCaptchaInput] = useState("");
+  const [captchaError, setCaptchaError] = useState("");
 
-  useEffect(() => {
-    const handleVerification = async () => {
-      if (!token) {
-        setLoading(false);
-        setSuccess(false);
-        setMessage("Invalid verification link. No token provided.");
-        return;
-      }
+  const captchaRef = useRef<MathCaptchaRef>(null);
 
-      try {
-        setLoading(true);
-        const res = await verifyEmail(token);
-        setSuccess(true);
-        setMessage(res.message || "Email verified successfully! You can now log in.");
-        Toast.show({
-          type: "success",
-          text1: "Email Verified",
-          text2: "Your account is now ready. Please log in.",
-        });
-      } catch (err: any) {
-        setSuccess(false);
-        const errorMsg =
-          err?.response?.data?.message ||
-          err?.message ||
-          "Failed to verify email. Token may be invalid or expired.";
-        setMessage(errorMsg);
-        Toast.show({
-          type: "error",
-          text1: "Verification Failed",
-          text2: errorMsg,
-        });
-      } finally {
-        setLoading(false);
-      }
-    };
+  const handleVerificationSubmit = async () => {
+    setCaptchaError("");
 
-    handleVerification();
-  }, [token]);
+    if (!token) {
+      setMessage("Invalid verification link. No token provided.");
+      Toast.show({
+        type: "error",
+        text1: "Invalid Link",
+        text2: "No verification token found in link.",
+      });
+      return;
+    }
+
+    if (!captchaInput.trim()) {
+      setCaptchaError("Please solve the captcha mathematical expression.");
+      return;
+    }
+
+    const isValidCaptcha = captchaRef.current?.verify();
+    if (!isValidCaptcha) {
+      setCaptchaError("Incorrect answer. Please solve the math problem.");
+      captchaRef.current?.refresh();
+      Toast.show({
+        type: "error",
+        text1: "Captcha Failed",
+        text2: "Incorrect answer. Try the new math problem.",
+      });
+      return;
+    }
+
+    try {
+      setLoading(true);
+      const res = await verifyEmail(token);
+      setSuccess(true);
+      setMessage(res.message || "Email verified successfully! You can now log in to your patient account.");
+      Toast.show({
+        type: "success",
+        text1: "Email Verified",
+        text2: "Your patient account is active. Please log in.",
+      });
+    } catch (err: any) {
+      setSuccess(false);
+      const errorMsg =
+        err?.response?.data?.message ||
+        err?.message ||
+        "Failed to verify email. Token may be invalid or expired.";
+      setMessage(errorMsg);
+      Toast.show({
+        type: "error",
+        text1: "Verification Failed",
+        text2: errorMsg,
+      });
+      captchaRef.current?.refresh();
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -68,15 +92,7 @@ export default function VerifyEmailScreen() {
         style={styles.gradient}
       >
         <View style={styles.card}>
-          {loading ? (
-            <>
-              <ActivityIndicator size="large" color="#10B981" style={styles.icon} />
-              <Text style={styles.title}>Verifying Email...</Text>
-              <Text style={styles.subtitle}>
-                Please wait while we validate your email verification token.
-              </Text>
-            </>
-          ) : success ? (
+          {success ? (
             <>
               <View style={[styles.iconCircle, styles.successCircle]}>
                 <Ionicons name="checkmark-circle" size={48} color="#10B981" />
@@ -88,23 +104,61 @@ export default function VerifyEmailScreen() {
               ) : null}
               <TouchableOpacity
                 style={styles.button}
-                onPress={() => router.replace("/login")}
+                onPress={() => router.replace("/login?role=patient")}
               >
-                <Text style={styles.buttonText}>Proceed to Login</Text>
+                <Text style={styles.buttonText}>Proceed to Patient Login</Text>
               </TouchableOpacity>
             </>
           ) : (
             <>
-              <View style={[styles.iconCircle, styles.errorCircle]}>
-                <Ionicons name="alert-circle" size={48} color="#EF4444" />
+              <View style={[styles.iconCircle, styles.verifyCircle]}>
+                <Ionicons name="mail-open-outline" size={42} color="#0F766E" />
               </View>
-              <Text style={styles.title}>Verification Failed</Text>
-              <Text style={styles.subtitle}>{message}</Text>
+              <Text style={styles.title}>Verify Patient Email</Text>
+              <Text style={styles.subtitle}>
+                Solve the security captcha mathematical expression below to confirm email verification.
+              </Text>
+
+              {email ? (
+                <Text style={styles.emailBadge}>Account: {email}</Text>
+              ) : null}
+
+              <MathCaptcha
+                ref={captchaRef}
+                value={captchaInput}
+                onChangeText={(text) => {
+                  setCaptchaInput(text);
+                  setCaptchaError("");
+                }}
+                error={captchaError}
+                darkTheme={false}
+              />
+
+              {message && !success ? (
+                <View style={styles.errorBanner}>
+                  <Ionicons name="alert-circle" size={16} color="#EF4444" />
+                  <Text style={styles.errorBannerText}>{message}</Text>
+                </View>
+              ) : null}
+
               <TouchableOpacity
-                style={[styles.button, styles.errorButton]}
-                onPress={() => router.replace("/login")}
+                style={[styles.button, loading && styles.buttonDisabled]}
+                onPress={handleVerificationSubmit}
+                disabled={loading}
+                activeOpacity={0.8}
               >
-                <Text style={styles.buttonText}>Go to Login</Text>
+                {loading ? (
+                  <ActivityIndicator color="#FFFFFF" size="small" />
+                ) : (
+                  <Text style={styles.buttonText}>Verify Email Address</Text>
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.backBtn}
+                onPress={() => router.replace("/login?role=patient")}
+              >
+                <Text style={styles.backBtnText}>Back to Login</Text>
               </TouchableOpacity>
             </>
           )}
@@ -127,38 +181,35 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: "#FFFFFF",
     borderRadius: 24,
-    padding: 32,
+    padding: 28,
     alignItems: "center",
     width: "100%",
-    maxWidth: 420,
+    maxWidth: 440,
     shadowColor: "#0F172A",
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.08,
     shadowRadius: 20,
     elevation: 5,
   },
-  icon: {
-    marginBottom: 20,
-  },
   iconCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
+    width: 76,
+    height: 76,
+    borderRadius: 38,
     justifyContent: "center",
     alignItems: "center",
-    marginBottom: 20,
+    marginBottom: 16,
+  },
+  verifyCircle: {
+    backgroundColor: "rgba(15, 118, 110, 0.1)",
   },
   successCircle: {
     backgroundColor: "rgba(16, 185, 129, 0.1)",
-  },
-  errorCircle: {
-    backgroundColor: "rgba(239, 68, 68, 0.1)",
   },
   title: {
     fontSize: 22,
     fontWeight: "800",
     color: "#0F172A",
-    marginBottom: 10,
+    marginBottom: 8,
     textAlign: "center",
   },
   subtitle: {
@@ -166,7 +217,17 @@ const styles = StyleSheet.create({
     color: "#64748B",
     textAlign: "center",
     lineHeight: 20,
-    marginBottom: 24,
+    marginBottom: 16,
+  },
+  emailBadge: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#0F766E",
+    backgroundColor: "#E6FFFA",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    marginBottom: 12,
   },
   emailText: {
     fontSize: 13,
@@ -174,20 +235,45 @@ const styles = StyleSheet.create({
     color: "#10B981",
     marginBottom: 20,
   },
+  errorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "#FEF2F2",
+    padding: 10,
+    borderRadius: 10,
+    marginVertical: 10,
+    width: "100%",
+  },
+  errorBannerText: {
+    color: "#EF4444",
+    fontSize: 13,
+    flex: 1,
+  },
   button: {
-    backgroundColor: "#10B981",
+    backgroundColor: "#0F766E",
     borderRadius: 14,
     paddingVertical: 14,
     paddingHorizontal: 28,
     width: "100%",
     alignItems: "center",
+    marginTop: 14,
   },
-  errorButton: {
-    backgroundColor: "#0F172A",
+  buttonDisabled: {
+    opacity: 0.7,
   },
   buttonText: {
     color: "#FFFFFF",
     fontSize: 15,
     fontWeight: "700",
+  },
+  backBtn: {
+    marginTop: 16,
+    paddingVertical: 8,
+  },
+  backBtnText: {
+    color: "#64748B",
+    fontSize: 14,
+    fontWeight: "600",
   },
 });

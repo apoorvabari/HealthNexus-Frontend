@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   StatusBar,
+  Platform,
 } from "react-native";
 import { useRouter } from "expo-router";
 import Toast from "react-native-toast-message";
@@ -16,6 +17,7 @@ import { Picker } from "@react-native-picker/picker";
 
 import CustomInput from "../../src/components/inputs/CustomInput";
 import PrimaryButton from "../../src/components/buttons/PrimaryButton";
+import CustomDatePicker from "../../src/components/inputs/CustomDatePicker";
 import { registerWalkInPatient } from "../../src/services/ReceptionistService";
 
 export default function RegisterWalkInPatientScreen() {
@@ -143,24 +145,24 @@ export default function RegisterWalkInPatientScreen() {
             <CustomInput label="Initial Password *" value={password} onChangeText={setPassword} placeholder="Minimum 4 characters" secureTextEntry darkTheme />
 
             <Text style={styles.sectionTitle}>Patient Information</Text>
-            <CustomInput label="Date of Birth *" value={dateOfBirth} onChangeText={setDateOfBirth} placeholder="YYYY-MM-DD" isDate darkTheme />
+            <CustomDatePicker label="Date of Birth *" value={dateOfBirth} onChange={setDateOfBirth} placeholder="YYYY-MM-DD" />
 
             <Text style={styles.label}>Gender *</Text>
             <View style={styles.picker}>
-              <Picker selectedValue={gender} onValueChange={setGender}>
-                <Picker.Item label="-- Select Gender --" value="" />
-                <Picker.Item label="Male" value="MALE" />
-                <Picker.Item label="Female" value="FEMALE" />
-                <Picker.Item label="Other" value="OTHER" />
+              <Picker mode="dropdown" selectedValue={gender} onValueChange={setGender} dropdownIconColor="#64748B" style={styles.pickerStyle as any}>
+                <Picker.Item label="-- Select Gender --" value="" color="#64748B" />
+                <Picker.Item label="Male" value="MALE" color="#0F172A" />
+                <Picker.Item label="Female" value="FEMALE" color="#0F172A" />
+                <Picker.Item label="Other" value="OTHER" color="#0F172A" />
               </Picker>
             </View>
 
             <Text style={styles.label}>Blood Group *</Text>
             <View style={styles.picker}>
-              <Picker selectedValue={bloodGroup} onValueChange={setBloodGroup}>
-                <Picker.Item label="-- Select Blood Group --" value="" />
+              <Picker mode="dropdown" selectedValue={bloodGroup} onValueChange={setBloodGroup} dropdownIconColor="#64748B" style={styles.pickerStyle as any}>
+                <Picker.Item label="-- Select Blood Group --" value="" color="#64748B" />
                 {['A_POSITIVE','A_NEGATIVE','B_POSITIVE','B_NEGATIVE','AB_POSITIVE','AB_NEGATIVE','O_POSITIVE','O_NEGATIVE'].map(v => (
-                  <Picker.Item key={v} label={v.replace('_', ' ').replace('POSITIVE', '+').replace('NEGATIVE', '-')} value={v} />
+                  <Picker.Item key={v} label={v.replace('_', ' ').replace('POSITIVE', '+').replace('NEGATIVE', '-')} value={v} color="#0F172A" />
                 ))}
               </Picker>
             </View>
@@ -203,7 +205,11 @@ const styles = StyleSheet.create({
   card: { backgroundColor: "rgba(255,255,255,.78)", borderRadius: 22, padding: 20, borderWidth: 1, borderColor: "rgba(167,139,250,.45)" },
   sectionTitle: { fontSize: 17, fontWeight: "800", color: "#0F172A", marginTop: 8, marginBottom: 14 },
   label: { fontSize: 13, fontWeight: "600", color: "#334155", marginBottom: 6 },
-  picker: { height: 52, borderRadius: 12, borderWidth: 1, borderColor: "rgba(0,0,0,.1)", backgroundColor: "rgba(255,255,255,.7)", overflow: "hidden", justifyContent: "center", marginBottom: 16 },
+  picker: { minHeight: 52, borderRadius: 12, borderWidth: 1, borderColor: "rgba(0,0,0,.1)", backgroundColor: "rgba(255,255,255,.7)", justifyContent: "center", marginBottom: 16, overflow: "hidden" },
+  pickerStyle: Platform.select({
+    android: { color: "#0F172A", height: 52, width: "100%" },
+    default: { color: "#0F172A", width: "100%" }
+  }),
   securityNote: { flexDirection: "row", gap: 9, padding: 12, borderRadius: 12, backgroundColor: "rgba(124,58,237,.08)", borderWidth: 1, borderColor: "rgba(124,58,237,.18)", marginBottom: 14 },
   securityText: { flex: 1, fontSize: 12, lineHeight: 18, color: "#5B21B6" },
 });

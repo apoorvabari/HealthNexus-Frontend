@@ -1,4 +1,5 @@
 import api from "./api";
+import type { PageResponse } from "./AdminService";
 
 export interface DepartmentResponse {
   id: string;
@@ -39,10 +40,8 @@ export interface DepartmentAnalyticsResponse {
   suspendedDoctors: number;
 }
 
-import { PageResponse } from "./AdminService";
-
 export const getAllDepartments = async (search = "", page = 0, size = 10): Promise<PageResponse<DepartmentResponse>> => {
-  const response = await api.get<PageResponse<DepartmentResponse>>(`/api/departments?search=${search}&page=${page}&size=${size}`);
+  const response = await api.get<PageResponse<DepartmentResponse>>(`/api/departments?search=${encodeURIComponent(search)}&page=${page}&size=${size}`);
   return response.data;
 };
 
@@ -51,18 +50,35 @@ export const getDepartmentById = async (id: string): Promise<DepartmentResponse>
   return response.data;
 };
 
-export const getDepartmentsByHospital = async (hospitalId: string): Promise<DepartmentResponse[]> => {
-  const allDepts = await getAllDepartments();
-  return allDepts.content.filter(d => d.hospitalId === hospitalId);
+export const getDepartmentsByHospital = async (hospitalId: string, search = "", page = 0, size = 100): Promise<DepartmentResponse[]> => {
+  const response = await api.get<PageResponse<DepartmentResponse>>(`/api/departments?hospitalId=${encodeURIComponent(hospitalId)}&search=${encodeURIComponent(search)}&page=${page}&size=${size}`);
+  return response.data.content || [];
+};
+
+export const getPublicDepartmentsByHospital = async (
+  hospitalId: string,
+  search = "",
+  page = 0,
+  size = 100,
+): Promise<DepartmentResponse[]> => {
+  if (!hospitalId?.trim()) return [];
+
+  const response = await api.get<PageResponse<DepartmentResponse>>(
+    `/api/departments/public?hospitalId=${encodeURIComponent(hospitalId)}&search=${encodeURIComponent(search)}&page=${page}&size=${size}`,
+  );
+
+  return response.data.content || [];
 };
 
 export const createDepartment = async (data: any): Promise<DepartmentResponse> => {
-  const response = await api.post<DepartmentResponse>("/api/departments", data);
+  const headers = data?.hospitalId ? { "X-Hospital-Id": data.hospitalId } : undefined;
+  const response = await api.post<DepartmentResponse>("/api/departments", data, { headers });
   return response.data;
 };
 
 export const updateDepartment = async (id: string, data: any): Promise<DepartmentResponse> => {
-  const response = await api.put<DepartmentResponse>(`/api/departments/${id}`, data);
+  const headers = data?.hospitalId ? { "X-Hospital-Id": data.hospitalId } : undefined;
+  const response = await api.put<DepartmentResponse>(`/api/departments/${id}`, data, { headers });
   return response.data;
 };
 

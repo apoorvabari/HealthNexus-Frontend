@@ -1,7 +1,7 @@
 import api from "./api";
-import { ConsultationResponse } from "./ConsultationService";
-import { MedicalRecordResponse } from "./MedicalRecordService";
-import { PrescriptionResponse } from "./PrescriptionService";
+import type { ConsultationResponse } from "./ConsultationService";
+import type { MedicalRecordResponse } from "./MedicalRecordService";
+import type { PrescriptionResponse } from "./PrescriptionService";
 
 export interface MedicalHistoryResponse {
   visitNumber: number;

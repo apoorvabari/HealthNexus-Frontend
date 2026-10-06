@@ -1,8 +1,17 @@
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from "react-native";
+import {
+  ActivityIndicator,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 import { AdminTheme } from "../../constants/adminTheme";
-import { AuditLogResponse, getAllSystemSettings, getAuditLogs, SystemSettingsResponse, updateSystemSetting } from "../../services/AdminService";
+import { AuditLogResponse, getAllSystemSettings, getAuditLogs, updateSystemSetting } from "../../services/AdminService";
 import PaginationControls from "../ui/PaginationControls";
 import SearchBar from "../ui/SearchBar";
 import {
@@ -26,31 +35,30 @@ import {
 } from "./settings/SettingsForms";
 
 const SETTING_CATEGORIES = [
-  { id: "GENERAL_SETTINGS", label: "General Settings" },
-  { id: "USER_ACCOUNT_SETTINGS", label: "User & Account" },
-  { id: "ROLE_SETTINGS", label: "Roles & Permissions" },
-  { id: "SECURITY_SETTINGS", label: "Security" },
-  { id: "HOSPITAL_CONFIG", label: "Hospital Config" },
-  { id: "APPOINTMENT_CONFIG", label: "Appointment Config" },
-  { id: "QUEUE_CONFIG", label: "Queue Config" },
-  { id: "NOTIFICATION_SETTINGS", label: "Notifications" },
-  { id: "EMAIL_CONFIG", label: "Email Config" },
-  { id: "SMS_CONFIG", label: "SMS Config" },
-  { id: "AUDIT_LOG_CONFIG", label: "Audit Log Settings" },
-  { id: "PRIVACY_DATA_CONFIG", label: "Privacy & Data" },
-  { id: "FILE_DOC_CONFIG", label: "Files & Documents" },
-  { id: "BACKUP_RECOVERY_CONFIG", label: "Backup & Recovery" },
-  { id: "MAINTENANCE_CONFIG", label: "Maintenance" },
-  { id: "INTEGRATIONS", label: "Integrations" },
-  { id: "SYSTEM_INFO", label: "System Information" },
-  { id: "AUDIT_LOGS_VIEW", label: "View Audit Logs" },
+  { id: "GENERAL_SETTINGS", label: "General Settings", icon: "settings-outline", desc: "General app settings and system defaults" },
+  { id: "USER_ACCOUNT_SETTINGS", label: "User & Account", icon: "person-outline", desc: "Account creation & user management rules" },
+  { id: "ROLE_SETTINGS", label: "Roles & Permissions", icon: "shield-checkmark-outline", desc: "Role matrices and access controls" },
+  { id: "SECURITY_SETTINGS", label: "Security", icon: "lock-closed-outline", desc: "Authentication, passwords & sessions" },
+  { id: "HOSPITAL_CONFIG", label: "Hospital Config", icon: "business-outline", desc: "Tenant hospital settings and limits" },
+  { id: "APPOINTMENT_CONFIG", label: "Appointment Config", icon: "calendar-outline", desc: "Slot allocation & booking rules" },
+  { id: "QUEUE_CONFIG", label: "Queue Config", icon: "people-outline", desc: "Token counter & queue management" },
+  { id: "NOTIFICATION_SETTINGS", label: "Notifications", icon: "notifications-outline", desc: "Push alerts & reminder preferences" },
+  { id: "EMAIL_CONFIG", label: "Email Config", icon: "mail-outline", desc: "SMTP & outbound email dispatch" },
+  { id: "SMS_CONFIG", label: "SMS Config", icon: "chatbox-ellipses-outline", desc: "SMS gateway & SMS templates" },
+  { id: "AUDIT_LOG_CONFIG", label: "Audit Log Settings", icon: "document-text-outline", desc: "Log retention & verbosity policies" },
+  { id: "PRIVACY_DATA_CONFIG", label: "Privacy & Data", icon: "eye-off-outline", desc: "Data protection & privacy policies" },
+  { id: "FILE_DOC_CONFIG", label: "Files & Documents", icon: "folder-open-outline", desc: "Storage, formats & upload limits" },
+  { id: "BACKUP_RECOVERY_CONFIG", label: "Backup & Recovery", icon: "cloud-upload-outline", desc: "Automated backups & data recovery" },
+  { id: "MAINTENANCE_CONFIG", label: "Maintenance", icon: "construct-outline", desc: "System maintenance & diagnostics" },
+  { id: "INTEGRATIONS", label: "Integrations", icon: "extension-puzzle-outline", desc: "Third-party APIs & webhooks" },
+  { id: "SYSTEM_INFO", label: "System Information", icon: "information-circle-outline", desc: "Server details & system state" },
+  { id: "AUDIT_LOGS_VIEW", label: "View Audit Logs", icon: "list-outline", desc: "System audit trial records" },
 ];
 
 export default function SettingsTab() {
-  const { width } = useWindowDimensions();
-  const isMobile = width < 768;
   
   const [activeTab, setActiveTab] = useState("GENERAL_SETTINGS");
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   
   const [settingsDict, setSettingsDict] = useState<Record<string, any>>({});
   const [loadingSettings, setLoadingSettings] = useState(true);
@@ -64,25 +72,7 @@ export default function SettingsTab() {
   const [totalPages, setTotalPages] = useState(0);
   const [totalElements, setTotalElements] = useState(0);
 
-  useEffect(() => {
-    fetchSettings();
-  }, []);
-
-  useEffect(() => {
-    if (activeTab === "AUDIT_LOGS_VIEW") {
-      fetchLogs(searchQuery, page);
-    }
-  }, [activeTab, page]);
-
-  useEffect(() => {
-    if (activeTab === "AUDIT_LOGS_VIEW") {
-      const delayDebounceFn = setTimeout(() => {
-        if (page === 0) fetchLogs(searchQuery, 0);
-        else setPage(0);
-      }, 500);
-      return () => clearTimeout(delayDebounceFn);
-    }
-  }, [searchQuery]);
+  const activeCategory = SETTING_CATEGORIES.find(c => c.id === activeTab) || SETTING_CATEGORIES[0];
 
   const fetchSettings = async () => {
     try {
@@ -120,6 +110,26 @@ export default function SettingsTab() {
     }
   };
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void fetchSettings();
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (activeTab !== "AUDIT_LOGS_VIEW") {
+      return;
+    }
+
+    const delayDebounceFn = setTimeout(() => {
+      void fetchLogs(searchQuery, page);
+    }, 500);
+
+    return () => clearTimeout(delayDebounceFn);
+  }, [activeTab, searchQuery, page]);
+
   const handleSaveSetting = async (key: string, data: any) => {
     try {
       setSaving(true);
@@ -129,7 +139,6 @@ export default function SettingsTab() {
         description: "Managed by Admin Portal Settings"
       });
       Toast.show({ type: "success", text1: "Settings Saved", text2: "Configuration updated successfully." });
-      // Update local dictionary so it reflects immediately without refetching everything
       setSettingsDict(prev => ({ ...prev, [key]: data }));
     } catch (err: any) {
       Toast.show({ type: "error", text1: "Save Failed", text2: err.message || "Failed to save settings." });
@@ -143,7 +152,7 @@ export default function SettingsTab() {
       return (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={AdminTheme.primary} />
-          <Text style={{marginTop: 10, color: AdminTheme.textSecondary}}>Loading configuration...</Text>
+          <Text style={{ marginTop: 10, color: AdminTheme.textSecondary }}>Loading configuration...</Text>
         </View>
       );
     }
@@ -176,7 +185,14 @@ export default function SettingsTab() {
       <Text style={styles.title}>System Audit Logs</Text>
       <Text style={styles.description}>Track all administrative actions and security events.</Text>
       
-      <SearchBar value={searchQuery} onChangeText={setSearchQuery} placeholder="Search audit logs..." />
+      <SearchBar
+        value={searchQuery}
+        onChangeText={(text) => {
+          setSearchQuery(text);
+          setPage(0);
+        }}
+        placeholder="Search audit logs..."
+      />
 
       {loadingLogs ? (
         <View style={styles.center}>
@@ -201,8 +217,8 @@ export default function SettingsTab() {
                   <Text style={[styles.logAction, { color: actionColor }]}>{l.action}</Text>
                   <Text style={styles.logTime}>{new Date(l.timestamp).toLocaleString()}</Text>
                 </View>
-                <Text style={[styles.logDetails, {marginBottom: 4}]}>Entity: {l.entityName} ({l.entityId})</Text>
-                {l.performedBy && <Text style={[styles.logDetails, {marginBottom: 4}]}>Performed By: {l.performedBy}</Text>}
+                <Text style={[styles.logDetails, { marginBottom: 4 }]}>Entity: {l.entityName} ({l.entityId})</Text>
+                {l.performedBy && <Text style={[styles.logDetails, { marginBottom: 4 }]}>Performed By: {l.performedBy}</Text>}
                 <Text style={styles.logDetails}>{l.details}</Text>
               </View>
             );
@@ -216,59 +232,281 @@ export default function SettingsTab() {
     </View>
   );
 
+  const renderSidebarContent = () => (
+    <View style={styles.sidebarInner}>
+
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
+        {SETTING_CATEGORIES.map(cat => {
+          const isActive = activeTab === cat.id;
+          return (
+            <TouchableOpacity 
+              key={cat.id} 
+              style={[styles.sidebarItem, isActive && styles.sidebarItemActive]}
+              onPress={() => {
+                setActiveTab(cat.id);
+                setIsSidebarOpen(false);
+              }}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.sidebarItemIconBox, isActive && styles.sidebarItemIconBoxActive]}>
+                <Ionicons 
+                  name={cat.icon as any} 
+                  size={18} 
+                  color={isActive ? AdminTheme.primary : AdminTheme.textSecondary} 
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.sidebarText, isActive && styles.sidebarTextActive]}>
+                  {cat.label}
+                </Text>
+              </View>
+              {isActive && (
+                <Ionicons name="chevron-forward" size={16} color={AdminTheme.primary} />
+              )}
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+
   return (
     <View style={styles.container}>
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Platform Settings</Text>
+      {/* HEADER WITH 3 HORIZONTAL BARS ICON BUTTON & CURRENT CATEGORY DISPLAY */}
+      <View style={styles.topControlBar}>
+        <View style={styles.topLeftControls}>
+          <TouchableOpacity 
+            style={styles.hamburgerButton} 
+            onPress={() => setIsSidebarOpen(!isSidebarOpen)}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="menu" size={22} color="#FFFFFF" />
+            <Text style={styles.hamburgerButtonText}>Settings Menu</Text>
+          </TouchableOpacity>
+
+          <View style={styles.activePill}>
+            <Ionicons name={activeCategory.icon as any} size={16} color={AdminTheme.primary} />
+            <Text style={styles.activePillText}>{activeCategory.label}</Text>
+          </View>
+        </View>
       </View>
 
-      <View style={[styles.layoutWrapper, isMobile && { flexDirection: "column" }]}>
-        
-        {/* SIDEBAR NAVIGATION */}
-        <View style={[styles.sidebar, isMobile && { width: "100%", marginBottom: 20 }]}>
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 20 }}>
-            {SETTING_CATEGORIES.map(cat => {
-              const isActive = activeTab === cat.id;
-              return (
-                <TouchableOpacity 
-                  key={cat.id} 
-                  style={[styles.sidebarItem, isActive && styles.sidebarItemActive]}
-                  onPress={() => setActiveTab(cat.id)}
-                >
-                  <Text style={[styles.sidebarText, isActive && styles.sidebarTextActive]}>
-                    {cat.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
+      {/* MODAL SIDEBAR DRAWER PANEL (OPENS WHEN 3 HORIZONTAL BARS BUTTON IS CLICKED) */}
+      <Modal
+        visible={isSidebarOpen}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setIsSidebarOpen(false)}
+      >
+        <View style={styles.drawerOverlay}>
+          <TouchableOpacity 
+            style={styles.drawerBackdrop} 
+            activeOpacity={1} 
+            onPress={() => setIsSidebarOpen(false)} 
+          />
+          <View style={styles.drawerContainer}>
+            <View style={styles.drawerTopHeader}>
+              <View style={styles.drawerTitleRow}>
+                <Ionicons name="menu" size={22} color={AdminTheme.primary} />
+                <Text style={styles.drawerTitle}>Settings</Text>
+              </View>
+              <TouchableOpacity 
+                style={styles.closeButton} 
+                onPress={() => setIsSidebarOpen(false)}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="close" size={22} color={AdminTheme.textSecondary} />
+              </TouchableOpacity>
+            </View>
 
-        {/* MAIN CONTENT AREA */}
-        <View style={[styles.mainContent, isMobile && { paddingLeft: 0 }]}>
+            {renderSidebarContent()}
+          </View>
+        </View>
+      </Modal>
+
+      {/* MAIN CONTENT AREA */}
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
+        <View style={styles.mainContent}>
           {renderActiveForm()}
         </View>
-
-      </View>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { paddingBottom: 20, flex: 1 },
-  sectionHeader: { marginBottom: 20 },
-  sectionTitle: { fontSize: 24, fontWeight: "bold", color: AdminTheme.textPrimary },
+  container: { flex: 1, paddingHorizontal: 16 },
   
-  layoutWrapper: { flexDirection: "row", flex: 1 },
-  
-  sidebar: { width: 250, borderRightWidth: 1, borderRightColor: AdminTheme.border, paddingRight: 10 },
-  sidebarItem: { paddingVertical: 12, paddingHorizontal: 16, borderRadius: 8, marginBottom: 4 },
-  sidebarItemActive: { backgroundColor: AdminTheme.primary + "1A" },
-  sidebarText: { fontSize: 14, color: AdminTheme.textSecondary, fontWeight: "600" },
-  sidebarTextActive: { color: AdminTheme.primary, fontWeight: "bold" },
-  
-  mainContent: { flex: 1, paddingLeft: 20 },
-  
+  topControlBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: AdminTheme.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: AdminTheme.borderRadius.lg,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: AdminTheme.border,
+    ...AdminTheme.shadows.soft,
+  },
+  topLeftControls: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    flexWrap: "wrap",
+  },
+  hamburgerButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: AdminTheme.primary,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: AdminTheme.borderRadius.md,
+    ...AdminTheme.shadows.soft,
+  },
+  hamburgerButtonText: {
+    color: "#FFFFFF",
+    fontWeight: "bold",
+    fontSize: 14,
+  },
+  activePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: AdminTheme.primary + "12",
+    borderColor: AdminTheme.primary + "30",
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: AdminTheme.borderRadius.pill,
+  },
+  activePillText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: AdminTheme.primary,
+  },
+
+  /* DRAWER MODAL STYLES */
+  drawerOverlay: {
+    flex: 1,
+    flexDirection: "row",
+    backgroundColor: "rgba(15, 23, 42, 0.45)",
+  },
+  drawerBackdrop: {
+    flex: 1,
+  },
+  drawerContainer: {
+    width: 320,
+    maxWidth: "85%",
+    backgroundColor: AdminTheme.surface,
+    height: "100%",
+    elevation: 10,
+    shadowColor: "#000000",
+    shadowOffset: { width: 4, height: 0 },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+  },
+  drawerTopHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: AdminTheme.border,
+    backgroundColor: AdminTheme.surfaceAlt,
+  },
+  drawerTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  drawerTitle: {
+    fontSize: 16,
+    fontWeight: "bold",
+    color: AdminTheme.textPrimary,
+  },
+  closeButton: {
+    padding: 6,
+    borderRadius: AdminTheme.borderRadius.sm,
+    backgroundColor: AdminTheme.surface,
+    borderWidth: 1,
+    borderColor: AdminTheme.border,
+  },
+
+  /* SIDEBAR INNER STYLES */
+  sidebarInner: {
+    flex: 1,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+  },
+  sidebarHeader: {
+    marginBottom: 16,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: AdminTheme.border,
+  },
+  sidebarTitleContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 4,
+  },
+  sidebarHeaderTitle: {
+    fontSize: 17,
+    fontWeight: "bold",
+    color: AdminTheme.textPrimary,
+  },
+  sidebarHeaderSubtitle: {
+    fontSize: 12,
+    color: AdminTheme.textMuted,
+  },
+
+  sidebarItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: AdminTheme.borderRadius.md,
+    marginBottom: 6,
+  },
+  sidebarItemActive: {
+    backgroundColor: AdminTheme.primary + "14",
+    borderWidth: 1,
+    borderColor: AdminTheme.primary + "30",
+  },
+  sidebarItemIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 8,
+    backgroundColor: AdminTheme.surfaceAlt,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sidebarItemIconBoxActive: {
+    backgroundColor: AdminTheme.primary + "20",
+  },
+  sidebarText: {
+    fontSize: 14,
+    color: AdminTheme.textSecondary,
+    fontWeight: "600",
+  },
+  sidebarTextActive: {
+    color: AdminTheme.primary,
+    fontWeight: "bold",
+  },
+
+  layoutWrapper: {
+    flexDirection: "row",
+    flex: 1,
+  },
+  mainContent: {
+    flex: 1,
+  },
+
   center: { padding: 40, alignItems: "center" },
   card: { backgroundColor: AdminTheme.surface, padding: 20, borderRadius: AdminTheme.borderRadius.lg, ...AdminTheme.shadows.medium, borderWidth: 1, borderColor: AdminTheme.border },
   title: { fontSize: 18, fontWeight: "bold", color: AdminTheme.textPrimary, marginBottom: 8 },
@@ -283,3 +521,4 @@ const styles = StyleSheet.create({
   logTime: { fontSize: 12, color: AdminTheme.textMuted },
   logDetails: { fontSize: 13, color: AdminTheme.textSecondary },
 });
+

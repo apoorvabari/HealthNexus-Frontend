@@ -1,217 +1,308 @@
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import {
+  Animated,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AdminTheme } from "../../constants/adminTheme";
-import { AdminDashboardStatsResponse, getDashboardStats } from "../../services/AdminService";
+import type { TabType } from "./AdminHeader";
 
-export default function OverviewTab() {
-  const [stats, setStats] = useState<AdminDashboardStatsResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+interface OverviewTabProps {
+  onTabChange?: (tab: TabType) => void;
+}
+
+export default function OverviewTab({ onTabChange }: OverviewTabProps) {
+  const { width: windowWidth } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+
+  // Animations
+  const [fadeAnim] = useState(() => new Animated.Value(0));
+  const [slideAnim] = useState(() => new Animated.Value(30));
 
   useEffect(() => {
-    fetchStats();
-  }, []);
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 500,
+        useNativeDriver: Platform.OS !== "web",
+      }),
+      Animated.timing(slideAnim, {
+        toValue: 0,
+        duration: 500,
+        useNativeDriver: Platform.OS !== "web",
+      }),
+    ]).start();
+  }, [fadeAnim, slideAnim]);
 
-  const fetchStats = async () => {
-    try {
-      setLoading(true);
-      const data = await getDashboardStats();
-      setStats(data);
-    } catch (err) {
-      console.log("Error fetching stats", err);
-    } finally {
-      setLoading(false);
-    }
+  const HoverCard = ({ children, style, onPress }: any) => {
+    const scale = new Animated.Value(1);
+    return (
+      <AnimatedPressable
+        onPress={onPress}
+        onPressIn={() =>
+          Animated.spring(scale, {
+            toValue: 0.97,
+            useNativeDriver: Platform.OS !== "web",
+          }).start()
+        }
+        onPressOut={() =>
+          Animated.spring(scale, {
+            toValue: 1,
+            useNativeDriver: Platform.OS !== "web",
+          }).start()
+        }
+        style={[style, { transform: [{ scale }] }]}
+      >
+        {children}
+      </AnimatedPressable>
+    );
   };
 
-  if (loading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={AdminTheme.primary} />
-      </View>
-    );
-  }
+  const actionItems = [
+    {
+      id: "add-hospital",
+      title: "Add Hospital",
+      subtitle: "Register a new hospital and configure details",
+      bgColor: "#ECFDF5",
+      borderColor: "#D1FAE5",
+      iconBg: "#A7F3D0",
+      icon: <Ionicons name="medkit" size={20} color="#059669" />,
+      arrowColor: "#059669",
+      targetTab: "HOSPITALS" as TabType,
+    },
+    {
+      id: "add-department",
+      title: "Add Department",
+      subtitle: "Create and manage departments",
+      bgColor: "#F5F3FF",
+      borderColor: "#EDE9FE",
+      iconBg: "#DDD6FE",
+      icon: <MaterialCommunityIcons name="sitemap" size={20} color="#7C3AED" />,
+      arrowColor: "#7C3AED",
+      targetTab: "DEPARTMENTS" as TabType,
+    },
+    {
+      id: "user-accounts",
+      title: "User Accounts",
+      subtitle: "View user profiles and manage account statuses",
+      bgColor: "#FFF1F2",
+      borderColor: "#FFE4E6",
+      iconBg: "#FCE7F3",
+      icon: <Ionicons name="people" size={20} color="#E11D48" />,
+      arrowColor: "#E11D48",
+      targetTab: "USERS" as TabType,
+    },
+    {
+      id: "view-hospitals",
+      title: "View Hospitals",
+      subtitle: "Manage hospital details and status",
+      bgColor: "#F0F9FF",
+      borderColor: "#E0F2FE",
+      iconBg: "#BAE6FD",
+      icon: <Ionicons name="eye" size={20} color="#0284C7" />,
+      arrowColor: "#0284C7",
+      targetTab: "HOSPITALS" as TabType,
+    },
+    {
+      id: "view-departments",
+      title: "View Departments",
+      subtitle: "Explore department information",
+      bgColor: "#FAF5FF",
+      borderColor: "#F3E8FF",
+      iconBg: "#E9D5FF",
+      icon: <MaterialCommunityIcons name="sitemap" size={20} color="#9333EA" />,
+      arrowColor: "#9333EA",
+      targetTab: "DEPARTMENTS" as TabType,
+    },
+    {
+      id: "manage-users",
+      title: "Manage Users",
+      subtitle: "View, edit and manage user accounts",
+      bgColor: "#ECFDF5",
+      borderColor: "#D1FAE5",
+      iconBg: "#A7F3D0",
+      icon: <Ionicons name="people" size={20} color="#059669" />,
+      arrowColor: "#059669",
+      targetTab: "USERS" as TabType,
+    },
+  ];
 
-  if (!stats) {
-    return (
-      <View style={styles.center}>
-        <Text style={styles.errorText}>Failed to load platform stats</Text>
-        <TouchableOpacity style={styles.retryBtn} onPress={fetchStats}>
-          <Text style={styles.retryBtnText}>Retry</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
+  // Responsive Grid Calculations based on Android Screen Widths
+  const isCompactScreen = windowWidth < 360;
+  const isTabletScreen = windowWidth >= 680;
+
+  const cardWidth = isCompactScreen ? "100%" : isTabletScreen ? "31.5%" : "48.5%";
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.pageTitle}>Platform Overview</Text>
-      <Text style={styles.pageSubtitle}>Monitor users, doctors, hospitals and platform activity</Text>
-
-      {/* DOCTORS CARD */}
-      <View style={styles.sectionCard}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={[
+        styles.scrollContent,
+        { paddingBottom: 100 + insets.bottom },
+      ]}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+    >
+      <Animated.View
+        style={[
+          styles.sectionCard,
+          { opacity: fadeAnim, transform: [{ translateY: slideAnim }] },
+        ]}
+      >
+        {/* Header with Lightning Badge */}
         <View style={styles.sectionHeader}>
-          <View style={[styles.iconWrapper, { backgroundColor: AdminTheme.primaryBg }]}>
-            <Ionicons name="medkit" size={24} color={AdminTheme.primary} />
+          <View style={styles.flashIconBox}>
+            <Ionicons name="flash" size={18} color="#0F172A" />
           </View>
-          <Text style={styles.sectionTitle}>Doctors</Text>
-        </View>
-        <View style={styles.grid}>
-          <View style={[styles.tile, styles.tileTotal]}>
-            <Text style={[styles.tileNumber, styles.textTotal]}>{stats.totalDoctors}</Text>
-            <Text style={styles.tileLabel}>Total</Text>
-          </View>
-          <View style={[styles.tile, styles.tilePending]}>
-            <Text style={[styles.tileNumber, styles.textPending]}>{stats.pendingDoctors}</Text>
-            <Text style={styles.tileLabel}>Pending</Text>
-          </View>
-          <View style={[styles.tile, styles.tileApproved]}>
-            <Text style={[styles.tileNumber, styles.textApproved]}>{stats.approvedDoctors}</Text>
-            <Text style={styles.tileLabel}>Approved</Text>
-          </View>
-          <View style={[styles.tile, styles.tileRejected]}>
-            <Text style={[styles.tileNumber, styles.textRejected]}>{stats.rejectedDoctors}</Text>
-            <Text style={styles.tileLabel}>Rejected</Text>
+          <View style={styles.headerTextGroup}>
+            <Text style={styles.sectionTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+              Quick Actions
+            </Text>
+            <Text style={styles.sectionSubtitle} numberOfLines={2}>
+              Access key features and manage your system
+            </Text>
           </View>
         </View>
-      </View>
 
-      {/* HOSPITALS CARD */}
-      <View style={styles.sectionCard}>
-        <View style={styles.sectionHeader}>
-          <View style={[styles.iconWrapper, { backgroundColor: AdminTheme.infoBg }]}>
-            <Ionicons name="business" size={24} color={AdminTheme.info} />
-          </View>
-          <Text style={styles.sectionTitle}>Hospitals</Text>
-        </View>
-        <View style={styles.grid}>
-          <View style={[styles.tile, styles.tileTotal]}>
-            <Text style={[styles.tileNumber, styles.textTotal]}>{stats.totalHospitals}</Text>
-            <Text style={styles.tileLabel}>Total</Text>
-          </View>
-          <View style={[styles.tile, styles.tilePending]}>
-            <Text style={[styles.tileNumber, styles.textPending]}>{stats.pendingHospitals}</Text>
-            <Text style={styles.tileLabel}>Pending</Text>
-          </View>
-          <View style={[styles.tile, styles.tileApproved]}>
-            <Text style={[styles.tileNumber, styles.textApproved]}>{stats.approvedHospitals}</Text>
-            <Text style={styles.tileLabel}>Approved</Text>
-          </View>
-          <View style={[styles.tile, styles.tileRejected]}>
-            <Text style={[styles.tileNumber, styles.textRejected]}>{stats.rejectedHospitals}</Text>
-            <Text style={styles.tileLabel}>Rejected</Text>
-          </View>
-        </View>
-      </View>
+        {/* Dynamic Responsive Grid */}
+        <View style={styles.quickActionsGrid}>
+          {actionItems.map((item) => (
+            <HoverCard
+              key={item.id}
+              style={[
+                styles.actionCard,
+                {
+                  width: cardWidth,
+                  backgroundColor: item.bgColor,
+                  borderColor: item.borderColor,
+                },
+              ]}
+              onPress={() => onTabChange?.(item.targetTab)}
+            >
+              <View style={styles.actionCardHeader}>
+                <View style={[styles.actionIconBox, { backgroundColor: item.iconBg }]}>
+                  {item.icon}
+                </View>
+                <Ionicons name="arrow-forward" size={16} color={item.arrowColor} />
+              </View>
 
-      {/* USERS CARD */}
-      <View style={styles.sectionCard}>
-        <View style={styles.sectionHeader}>
-          <View style={[styles.iconWrapper, { backgroundColor: AdminTheme.successBg }]}>
-            <Ionicons name="people" size={24} color={AdminTheme.success} />
-          </View>
-          <Text style={styles.sectionTitle}>Users</Text>
+              <View style={styles.actionCardBody}>
+                <Text
+                  style={styles.actionCardTitle}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.85}
+                >
+                  {item.title}
+                </Text>
+                <Text style={styles.actionCardSubtitle} numberOfLines={2}>
+                  {item.subtitle}
+                </Text>
+              </View>
+            </HoverCard>
+          ))}
         </View>
-        <View style={styles.grid}>
-          <View style={[styles.tile, styles.tileTotal]}>
-            <Text style={[styles.tileNumber, styles.textTotal]}>{stats.totalUsers}</Text>
-            <Text style={styles.tileLabel}>Total</Text>
-          </View>
-          <View style={[styles.tile, styles.tileApproved]}>
-            <Text style={[styles.tileNumber, styles.textApproved]}>{stats.activeUsers}</Text>
-            <Text style={styles.tileLabel}>Active</Text>
-          </View>
-          <View style={[styles.tile, styles.tileRejected]}>
-            <Text style={[styles.tileNumber, styles.textRejected]}>{stats.deletedUsers}</Text>
-            <Text style={styles.tileLabel}>Deleted</Text>
-          </View>
-          <View style={styles.tileEmpty} />
-        </View>
-      </View>
-
-    </View>
+      </Animated.View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { paddingBottom: 40 },
-  center: { flex: 1, justifyContent: "center", alignItems: "center", minHeight: 200 },
-  pageTitle: { fontSize: 22, fontWeight: "bold", color: AdminTheme.textPrimary, marginBottom: 4 },
-  pageSubtitle: { fontSize: 14, color: AdminTheme.textSecondary, marginBottom: 24 },
-  errorText: { color: AdminTheme.danger, fontWeight: "600", marginBottom: 12 },
-  retryBtn: { backgroundColor: AdminTheme.primary, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8 },
-  retryBtnText: { color: "#FFF", fontWeight: "600" },
-
+  container: {
+    flex: 1,
+    paddingHorizontal: 16,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    paddingTop: 8,
+  },
   sectionCard: {
-    backgroundColor: AdminTheme.surface,
-    borderRadius: AdminTheme.borderRadius.xl,
-    padding: 24,
-    marginBottom: 24,
-    ...AdminTheme.shadows.medium,
-    width: "100%",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 24,
+    padding: 16,
     borderWidth: 1,
-    borderColor: AdminTheme.border,
+    borderColor: "rgba(226, 232, 240, 0.7)",
+    ...AdminTheme.shadows.medium,
   },
   sectionHeader: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: 20,
+    marginBottom: 16,
   },
-  iconWrapper: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    justifyContent: "center",
+  flashIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "#E0F2FE",
     alignItems: "center",
+    justifyContent: "center",
     marginRight: 12,
+  },
+  headerTextGroup: {
+    flex: 1,
+    flexShrink: 1,
   },
   sectionTitle: {
     fontSize: 18,
-    fontWeight: "bold",
-    color: AdminTheme.textPrimary,
+    fontWeight: "800",
+    color: "#0F172A",
   },
-
-  grid: {
+  sectionSubtitle: {
+    fontSize: 12,
+    color: "#64748B",
+    marginTop: 2,
+  },
+  quickActionsGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "space-between",
-    rowGap: 16,
+    rowGap: 12,
   },
-
-  tile: {
-    width: "48%", // strictly 2-column, leaves a small gap
-    borderRadius: AdminTheme.borderRadius.lg,
-    paddingVertical: 20,
-    paddingHorizontal: 12,
+  actionCard: {
+    borderRadius: 18,
+    padding: 14,
+    borderWidth: 1,
+    minHeight: 115,
+    flexGrow: 1,
+    justifyContent: "space-between",
+  },
+  actionCardHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 10,
+  },
+  actionIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: "center",
     justifyContent: "center",
   },
-  tileEmpty: {
-    width: "48%", // empty placeholder to force 2-column alignment for Users deleted tile
+  actionCardBody: {
+    flex: 1,
+    justifyContent: "flex-end",
   },
-
-  tileNumber: {
-    fontSize: 28,
-    fontWeight: "bold",
-    marginBottom: 4,
+  actionCardTitle: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: "#0F172A",
+    marginBottom: 3,
   },
-  tileLabel: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: AdminTheme.textSecondary,
-    textAlign: "center",
+  actionCardSubtitle: {
+    fontSize: 11,
+    lineHeight: 15,
+    color: "#64748B",
+    fontWeight: "500",
+    flexShrink: 1,
   },
-
-  // Color specific styles
-  tileTotal: { backgroundColor: AdminTheme.surfaceAlt },
-  textTotal: { color: AdminTheme.textPrimary },
-
-  tilePending: { backgroundColor: AdminTheme.status.PENDING.bg },
-  textPending: { color: AdminTheme.status.PENDING.text },
-
-  tileApproved: { backgroundColor: AdminTheme.status.APPROVED.bg },
-  textApproved: { color: AdminTheme.status.APPROVED.text },
-
-  tileRejected: { backgroundColor: AdminTheme.status.REJECTED.bg },
-  textRejected: { color: AdminTheme.status.REJECTED.text },
 });

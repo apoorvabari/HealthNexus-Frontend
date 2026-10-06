@@ -20,7 +20,8 @@ import { getMyPatientProfile } from "../../src/services/PatientService";
 import {
   getAppointmentsByPatient,
   deleteAppointment,
-  updateAppointment,
+  updateAppointmentAsPatient,
+  getAvailableSlots,
   AppointmentResponse,
 } from "../../src/services/AppointmentService";
 import { getSelectedHospitalId } from "../../src/storage/AuthStorage";
@@ -58,9 +59,25 @@ export default function PatientAppointmentsScreen() {
     useState<AppointmentResponse | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState<Date | null>(null);
   const [rescheduleTime, setRescheduleTime] = useState<Date | null>(null);
+  const [rescheduleTimeStr, setRescheduleTimeStr] = useState<string>("");
+  const [rescheduleSlots, setRescheduleSlots] = useState<string[]>([]);
+  const [loadingRescheduleSlots, setLoadingRescheduleSlots] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [rescheduling, setRescheduling] = useState(false);
+
+  const loadRescheduleSlots = async (doctorId: string, dateStr: string) => {
+    if (!doctorId || !dateStr) return;
+    try {
+      setLoadingRescheduleSlots(true);
+      const slots = await getAvailableSlots(doctorId, dateStr);
+      setRescheduleSlots(slots);
+    } catch {
+      setRescheduleSlots([]);
+    } finally {
+      setLoadingRescheduleSlots(false);
+    }
+  };
 
   const loadAppointments = useCallback(async (isActive: boolean = true) => {
     try {
@@ -163,35 +180,46 @@ export default function PatientAppointmentsScreen() {
   };
 
   const handleReschedule = async () => {
-    if (!rescheduleAppt || !rescheduleDate || !rescheduleTime) {
+    let finalTimeStr = rescheduleTimeStr;
+    if (!finalTimeStr && rescheduleTime) {
+      finalTimeStr = `${String(rescheduleTime.getHours()).padStart(2, "0")}:${String(rescheduleTime.getMinutes()).padStart(2, "0")}`;
+    }
+
+    if (!rescheduleAppt || !rescheduleDate || !finalTimeStr) {
       Toast.show({ type: "error", text1: "Please select both date and time." });
       return;
     }
+
+    if (rescheduleSlots.length > 0 && !rescheduleSlots.includes(finalTimeStr)) {
+      Toast.show({
+        type: "error",
+        text1: "Slot Not Available",
+        text2: "Please select an available slot from the list.",
+      });
+      return;
+    }
+
     try {
       setRescheduling(true);
       const dateStr = `${rescheduleDate.getFullYear()}-${String(rescheduleDate.getMonth() + 1).padStart(2, "0")}-${String(rescheduleDate.getDate()).padStart(2, "0")}`;
-      const timeStr = `${String(rescheduleTime.getHours()).padStart(2, "0")}:${String(rescheduleTime.getMinutes()).padStart(2, "0")}`;
 
-      await updateAppointment(rescheduleAppt.id, {
-        hospitalId: rescheduleAppt.hospitalId,
-        departmentId: rescheduleAppt.departmentId,
-        doctorId: rescheduleAppt.doctorId,
-        patientId: rescheduleAppt.patientId,
-        appointmentType: rescheduleAppt.appointmentType,
+      await updateAppointmentAsPatient(rescheduleAppt.id, {
         consultationMode: rescheduleAppt.consultationMode,
         remarks: rescheduleAppt.remarks,
         appointmentDate: dateStr,
-        appointmentTime: timeStr,
+        appointmentTime: finalTimeStr,
       });
 
       Toast.show({
         type: "success",
         text1: "Appointment Rescheduled",
-        text2: `New: ${dateStr} at ${timeStr}`,
+        text2: `New: ${dateStr} at ${finalTimeStr}`,
       });
       setRescheduleAppt(null);
       setRescheduleDate(null);
       setRescheduleTime(null);
+      setRescheduleTimeStr("");
+      setRescheduleSlots([]);
       await loadAppointments();
     } catch (err: any) {
       const msg =
@@ -616,7 +644,7 @@ export default function PatientAppointmentsScreen() {
                 {rescheduleAppt.appointmentTime}
               </Text>
 
-              {}
+              {/* New Date */}
               <Text style={styles.pickerLabel}>New Date *</Text>
               {Platform.OS === "web" ? (
                 <View style={styles.pickerBox}>
@@ -632,7 +660,13 @@ export default function PatientAppointmentsScreen() {
                       const v = e.target.value;
                       if (v) {
                         const [y, m, d] = v.split("-").map(Number);
-                        setRescheduleDate(new Date(y, m - 1, d));
+                        const newD = new Date(y, m - 1, d);
+                        setRescheduleDate(newD);
+                        setRescheduleTimeStr("");
+                        setRescheduleTime(null);
+                        if (rescheduleAppt.doctorId) {
+                          void loadRescheduleSlots(rescheduleAppt.doctorId, v);
+                        }
                       }
                     }}
                     style={
@@ -681,27 +715,75 @@ export default function PatientAppointmentsScreen() {
                   minimumDate={new Date()}
                   onChange={(e, d) => {
                     setShowDatePicker(Platform.OS === "ios");
-                    if (d) setRescheduleDate(d);
+                    if (d) {
+                      setRescheduleDate(d);
+                      setRescheduleTimeStr("");
+                      setRescheduleTime(null);
+                      const dStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+                      if (rescheduleAppt.doctorId) {
+                        void loadRescheduleSlots(rescheduleAppt.doctorId, dStr);
+                      }
+                    }
                   }}
                 />
               )}
 
-              {}
+              {/* New Time / Available Slots */}
               <Text style={[styles.pickerLabel, { marginTop: 14 }]}>
-                New Time *
+                Available Slot / Time *
               </Text>
-              {Platform.OS === "web" ? (
+
+              {loadingRescheduleSlots ? (
+                <View style={[styles.pickerBox, { alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 8 }]}>
+                  <ActivityIndicator size="small" color="#0F766E" />
+                  <Text style={{ color: "#64748B", fontSize: 13 }}>Fetching available slots...</Text>
+                </View>
+              ) : rescheduleSlots.length > 0 ? (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 4 }}>
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    {rescheduleSlots.map((slot) => {
+                      const selected = rescheduleTimeStr === slot;
+                      return (
+                        <TouchableOpacity
+                          key={slot}
+                          style={{
+                            paddingHorizontal: 14,
+                            paddingVertical: 10,
+                            borderRadius: 10,
+                            borderWidth: 1,
+                            borderColor: selected ? "#0F766E" : "#CBD5E1",
+                            backgroundColor: selected ? "#0F766E" : "#F8FAFC",
+                          }}
+                          onPress={() => {
+                            setRescheduleTimeStr(slot);
+                            const [h, m] = slot.split(":").map(Number);
+                            const tDate = new Date();
+                            tDate.setHours(h, m, 0, 0);
+                            setRescheduleTime(tDate);
+                          }}
+                        >
+                          <Text style={{ color: selected ? "#FFF" : "#0F172A", fontWeight: "700", fontSize: 13 }}>
+                            {slot}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </ScrollView>
+              ) : Platform.OS === "web" ? (
                 <View style={styles.pickerBox}>
                   <input
                     type="time"
                     value={
-                      rescheduleTime
+                      rescheduleTimeStr ||
+                      (rescheduleTime
                         ? `${String(rescheduleTime.getHours()).padStart(2, "0")}:${String(rescheduleTime.getMinutes()).padStart(2, "0")}`
-                        : ""
+                        : "")
                     }
                     onChange={(e) => {
                       const v = e.target.value;
                       if (v) {
+                        setRescheduleTimeStr(v);
                         const [h, m] = v.split(":").map(Number);
                         const d = new Date();
                         d.setHours(h, m, 0, 0);
@@ -717,7 +799,7 @@ export default function PatientAppointmentsScreen() {
                         backgroundColor: "transparent",
                         paddingLeft: 16,
                         fontSize: 14,
-                        color: rescheduleTime ? "#0F172A" : "#94A3B8",
+                        color: (rescheduleTimeStr || rescheduleTime) ? "#0F172A" : "#94A3B8",
                         cursor: "pointer",
                         boxSizing: "border-box",
                       } as any
@@ -731,13 +813,15 @@ export default function PatientAppointmentsScreen() {
                 >
                   <Text
                     style={{
-                      color: rescheduleTime ? "#0F172A" : "#94A3B8",
+                      color: (rescheduleTimeStr || rescheduleTime) ? "#0F172A" : "#94A3B8",
                       fontSize: 14,
                       paddingLeft: 4,
                     }}
                   >
                     🕐{" "}
-                    {rescheduleTime
+                    {rescheduleTimeStr
+                      ? rescheduleTimeStr
+                      : rescheduleTime
                       ? rescheduleTime.toLocaleTimeString("en-US", {
                           hour: "2-digit",
                           minute: "2-digit",
@@ -753,7 +837,10 @@ export default function PatientAppointmentsScreen() {
                   is24Hour={false}
                   onChange={(e, t) => {
                     setShowTimePicker(Platform.OS === "ios");
-                    if (t) setRescheduleTime(t);
+                    if (t) {
+                      setRescheduleTime(t);
+                      setRescheduleTimeStr(`${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`);
+                    }
                   }}
                 />
               )}
@@ -802,6 +889,20 @@ function AppointmentCard({
   return (
     <View style={styles.card}>
       {}
+      {/* Patient Name & Appointment # Header */}
+      {appt.patientName || appt.appointmentNumber ? (
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6, paddingBottom: 6, borderBottomWidth: 1, borderBottomColor: "#F1F5F9" }}>
+          <Text style={{ fontSize: 13, fontWeight: "800", color: "#0F172A" }}>
+            👤 {appt.patientName || "Patient"}
+          </Text>
+          {appt.appointmentNumber ? (
+            <Text style={{ fontSize: 12, fontWeight: "700", color: "#0F766E", backgroundColor: "#CCFBF1", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
+              Appt #{appt.appointmentNumber}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+
       <View style={styles.cardHeader}>
         <View style={styles.cardAvatarRing}>
           <Ionicons name="person" size={20} color="#0F766E" />

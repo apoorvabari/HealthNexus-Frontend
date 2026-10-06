@@ -8,6 +8,8 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  Platform,
+  ScrollView,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -117,8 +119,11 @@ export default function PatientDoctorsScreen() {
           response = await searchDoctorsForPatient({
             search: search.trim() || undefined,
             specialization: specialization || undefined,
+            hospitalId: hospitalId || undefined,
             departmentId: departmentId || undefined,
-            maxFee: maxFee.trim() ? Number(maxFee) : undefined,
+            maxFee: maxFee.trim()
+              ? Number(maxFee)
+              : undefined,
             minExperience: minExperience.trim()
               ? Number(minExperience)
               : undefined,
@@ -145,6 +150,7 @@ export default function PatientDoctorsScreen() {
     [
       search,
       specialization,
+      hospitalId,
       departmentId,
       maxFee,
       minExperience,
@@ -155,66 +161,67 @@ export default function PatientDoctorsScreen() {
     ],
   );
 
+  // 1. Initial Setup: Load active hospital ID & presence WebSocket connection ONCE on mount
   useEffect(() => {
     let active = true;
 
-    const initialise = async () => {
-      setLoading(true);
-      await searchDoctors(0);
-
+    const initialisePresence = async () => {
       try {
-        const initialOnline = await getOnlineDoctors();
-        if (active) setOnlineDoctors(new Set(initialOnline));
-
         const activeHospitalId = await getSelectedHospitalId();
-        if (!activeHospitalId) {
-          return;
+        if (active) {
+          setHospitalId(activeHospitalId || "");
         }
 
-        const presenceTopic = `/topic/hospital/${activeHospitalId}/doctor-presence`;
+        const initialOnline = await getOnlineDoctors();
+        if (active) {
+          setOnlineDoctors(new Set(initialOnline));
+        }
 
-        await subscribeTopic(presenceTopic, (presenceEvent: any) => {
-          if (!active) return;
-          if (typeof presenceEvent === "object" && presenceEvent.doctorId) {
-            setOnlineDoctors((prev) => {
-              const newSet = new Set(prev);
-              if (presenceEvent.online) {
-                newSet.add(presenceEvent.doctorId);
-              } else {
-                newSet.delete(presenceEvent.doctorId);
-              }
-              return newSet;
-            });
-          }
-        });
+        if (activeHospitalId) {
+          const presenceTopic = `/topic/hospital/${activeHospitalId}/doctor-presence`;
+          await subscribeTopic(presenceTopic, (presenceEvent: any) => {
+            if (!active) return;
+            if (typeof presenceEvent === "object" && presenceEvent.doctorId) {
+              setOnlineDoctors((prev) => {
+                const next = new Set(prev);
+                if (presenceEvent.online) {
+                  next.add(presenceEvent.doctorId);
+                } else {
+                  next.delete(presenceEvent.doctorId);
+                }
+                return next;
+              });
+            }
+          });
+        }
       } catch (error) {
-        console.error("Failed to load initial online doctors", error);
-      } finally {
-        if (active) setLoading(false);
+        console.error("Failed to initialize patient doctors presence", error);
       }
     };
 
-    queueMicrotask(() => {
-      void initialise();
-    });
+    void initialisePresence();
 
     return () => {
       active = false;
       void getSelectedHospitalId().then((activeHospitalId) => {
         if (activeHospitalId) {
-          unsubscribeTopic(
-            `/topic/hospital/${activeHospitalId}/doctor-presence`,
-          );
+          void unsubscribeTopic(`/topic/hospital/${activeHospitalId}/doctor-presence`);
         }
       });
     };
-  }, [searchDoctors]);
-
-  useEffect(() => {
-    void getSelectedHospitalId().then((activeHospitalId) => {
-      setHospitalId(activeHospitalId || "");
-    });
   }, []);
+
+  // 2. Fetch doctors whenever search filters or pagination changes
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    searchDoctors(0).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [searchDoctors]);
 
   useEffect(() => {
     let active = true;
@@ -379,7 +386,7 @@ export default function PatientDoctorsScreen() {
                   style={[styles.gridText, { color: "#0F766E", fontWeight: "600" }]}
                   numberOfLines={1}
                 >
-                  {doctor.distanceKm} km away
+                  {typeof doctor.distanceKm === "number" ? doctor.distanceKm.toFixed(1) : doctor.distanceKm} km away
                 </Text>
               </View>
             </View>
@@ -486,13 +493,15 @@ export default function PatientDoctorsScreen() {
                   <Text style={styles.label}>Specialization</Text>
                   <View style={styles.pickerWrapper}>
                     <Picker
+                      mode="dropdown"
+                      dropdownIconColor="#64748B"
                       selectedValue={specialization}
                       onValueChange={setSpecialization}
                       style={styles.picker}
                     >
-                      <Picker.Item label="All specializations" value="" />
+                      <Picker.Item label="All specializations" value="" color="#64748B" />
                       {specializations.map((value) => (
-                        <Picker.Item key={value} label={value} value={value} />
+                        <Picker.Item key={value} label={value} value={value} color="#0F172A" />
                       ))}
                     </Picker>
                   </View>
@@ -500,6 +509,8 @@ export default function PatientDoctorsScreen() {
                   <Text style={styles.label}>Department</Text>
                   <View style={styles.pickerWrapper}>
                     <Picker
+                      mode="dropdown"
+                      dropdownIconColor="#64748B"
                       selectedValue={departmentId}
                       onValueChange={setDepartmentId}
                       enabled={Boolean(hospitalId)}
@@ -512,12 +523,14 @@ export default function PatientDoctorsScreen() {
                             : "Select hospital first"
                         }
                         value=""
+                        color="#64748B"
                       />
                       {departments.map((department) => (
                         <Picker.Item
                           key={department.id}
                           label={department.departmentName}
                           value={department.id}
+                          color="#0F172A"
                         />
                       ))}
                     </Picker>
@@ -882,24 +895,32 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   pickerWrapper: {
-    height: 50,
+    minHeight: 50,
     borderWidth: 1,
     borderColor: "#CBD5E1",
     borderRadius: 12,
     overflow: "hidden",
     justifyContent: "center",
+    backgroundColor: "#FFFFFF",
+    width: "100%",
   },
-  picker: { color: "#0F172A", height: 50 },
+  picker: Platform.select({
+    android: { color: "#0F172A", height: 50, width: "100%" },
+    default: { color: "#0F172A", width: "100%" }
+  }) as any,
   inputRow: { flexDirection: "row", gap: 10 },
   halfInput: { flex: 1 },
   textInput: {
-    height: 50,
+    minHeight: 50,
     borderWidth: 1,
     borderColor: "#CBD5E1",
     borderRadius: 12,
     paddingHorizontal: 14,
+    paddingVertical: Platform.OS === 'android' ? 6 : 10,
     color: "#0F172A",
     fontSize: 14,
+    width: "100%",
+    textAlignVertical: "center",
   },
   filterButtons: { flexDirection: "row", gap: 10, marginTop: 20 },
   clearButton: {
@@ -1091,7 +1112,7 @@ const styles = StyleSheet.create({
   },
   infoTextMain: {
     flex: 1,
-    color: "#1E3A8A",
+    color: "#030304ff",
     fontSize: 12,
     fontWeight: "500",
     lineHeight: 18,

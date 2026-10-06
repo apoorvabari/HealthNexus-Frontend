@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect } from "react";
 import { View, Text, StyleSheet, ActivityIndicator, SafeAreaView } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import Toast from "react-native-toast-message";
@@ -9,7 +9,6 @@ import { logout } from "../src/services/UserService";
 export default function LogoutScreen() {
   const router = useRouter();
   const { role: queryRole } = useLocalSearchParams<{ role?: string }>();
-  const [loading, setLoading] = useState(true);
 
   const roleKey = (queryRole || "").toLowerCase().trim();
 
@@ -45,12 +44,19 @@ export default function LogoutScreen() {
       portalBadge: "RECEPTION DESK",
       accentColor: "#4F46E5",
     };
+  } else if (roleKey === "admin") {
+    theme = {
+      bgColor: "#F0FDFA",
+      badgeBg: "#CCFBF1",
+      badgeColor: "#0F766E",
+      portalBadge: "ADMIN CONTROL CENTER",
+      accentColor: "#0F766E",
+    };
   }
 
   useEffect(() => {
     const performLogout = async () => {
       try {
-        setLoading(true);
         const session = await getUserSession();
         const response = await logout(session?.email || "");
 
@@ -72,12 +78,11 @@ export default function LogoutScreen() {
         });
         router.replace("/select-portal");
       } finally {
-        setLoading(false);
       }
     };
 
     performLogout();
-  }, []);
+  }, [router, theme.portalBadge]);
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.bgColor }]}>
