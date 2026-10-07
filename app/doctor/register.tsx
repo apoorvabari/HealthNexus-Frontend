@@ -27,9 +27,9 @@ export default function DoctorRegisterScreen() {
   const [errors, setErrors] = useState({ firstName: "", middleName: "", lastName: "", email: "", phoneNumber: "", password: "" });
 
   // Animations
-  const [logoFade] = useState(() => new Animated.Value(0));
+  const [logoFade] = useState(() => new Animated.Value(1));
   const [logoSlide] = useState(() => new Animated.Value(-20));
-  const [formFade] = useState(() => new Animated.Value(0));
+  const [formFade] = useState(() => new Animated.Value(1));
   const [formSlide] = useState(() => new Animated.Value(30));
   const [bgScale] = useState(() => new Animated.Value(1.1));
   const [bgTranslateX] = useState(() => new Animated.Value(0));

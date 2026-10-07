@@ -1,14 +1,13 @@
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
   Image,
   Modal,
   Platform,
-  SafeAreaView,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -17,7 +16,7 @@ import {
   useWindowDimensions,
   View
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import Toast from "react-native-toast-message";
 
 import PrimaryButton from "../../src/components/buttons/PrimaryButton";
@@ -26,6 +25,7 @@ import CustomInput from "../../src/components/inputs/CustomInput";
 import CustomSelect from "../../src/components/inputs/CustomSelect";
 import ImageCropperModal from "../../src/components/modals/ImageCropperModal";
 import AppointmentConsentModal from "../../src/components/patient/AppointmentConsentModal";
+import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
 
 import {
   AppointmentResponse,
@@ -64,7 +64,7 @@ export default function PatientHomeScreen() {
   const [hospitals, setHospitals] = useState<HospitalResponse[]>([]);
   const [selectedHospitalId, setSelectedHospitalId] = useState("");
   const [patientCode, setPatientCode] = useState("");
-  const [bloodGroup, setBloodGroup] = useState("O_POSITIVE");
+  const [bloodGroup, setBloodGroup] = useState("");
   const [gender, setGender] = useState("MALE");
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [emergencyContactName, setEmergencyContactName] = useState("");
@@ -171,11 +171,11 @@ export default function PatientHomeScreen() {
   };
 
   // Staggered Entrance Animations
-  const [heroFade] = useState(() => new Animated.Value(0));
+  const [heroFade] = useState(() => new Animated.Value(1));
   const [heroSlide] = useState(() => new Animated.Value(-20));
-  const [statsFade] = useState(() => new Animated.Value(0));
+  const [statsFade] = useState(() => new Animated.Value(1));
   const [statsSlide] = useState(() => new Animated.Value(20));
-  const [cardsFade] = useState(() => new Animated.Value(0));
+  const [cardsFade] = useState(() => new Animated.Value(1));
   const [cardsSlide] = useState(() => new Animated.Value(30));
 
   useEffect(() => {
@@ -194,6 +194,12 @@ export default function PatientHomeScreen() {
       ]),
     ]).start();
   }, [heroFade, heroSlide, statsFade, statsSlide, cardsFade, cardsSlide]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadData();
+    }, [])
+  );
 
   const [consents, setConsents] = useState<ConsentResponse[]>([]);
   const [loadingConsents, setLoadingConsents] = useState(false);
@@ -257,6 +263,9 @@ export default function PatientHomeScreen() {
         setProfile(foundProfile);
         setNeedsProfile(false);
 
+        const avatar = foundProfile.profilePicture || foundProfile.avatarUri || session.profilePicture || session.avatarUri || null;
+        setProfileImageUri(avatar);
+
         if (foundProfile.hospitalId) {
           await saveSelectedHospital(foundProfile.hospitalId);
           setSelectedHospitalId(foundProfile.hospitalId);
@@ -317,7 +326,7 @@ export default function PatientHomeScreen() {
     if (profile) {
       setSelectedHospitalId(profile.hospitalId || (hospitals.length > 0 ? hospitals[0].id : ""));
       setPatientCode(profile.patientCode || "");
-      setBloodGroup(profile.bloodGroup || "O_POSITIVE");
+      setBloodGroup(profile.bloodGroup || "");
       setGender(profile.gender || "MALE");
       setDateOfBirth(profile.dateOfBirth || "");
       setEmergencyContactName(profile.emergencyContactName || "");
@@ -341,6 +350,10 @@ export default function PatientHomeScreen() {
 
       if (!selectedHospitalId) {
         Toast.show({ type: "error", text1: "Validation Error", text2: "Please select a hospital." });
+        return;
+      }
+      if (!bloodGroup || !bloodGroup.trim()) {
+        Toast.show({ type: "error", text1: "Validation Error", text2: "Please select a blood group." });
         return;
       }
       if (patientCode && patientCode.trim() && !codeRegex.test(patientCode.trim())) {
@@ -385,7 +398,7 @@ export default function PatientHomeScreen() {
         return;
       }
       if (!postalRegex.test(postalCode)) {
-        Toast.show({ type: "error", text1: "Validation Error", text2: "Postal Code must be exactly 6 digits." });
+        Toast.show({ type: "error", text1: "Validation Error", text2: "Postal Code must contain exactly 6 numeric digits." });
         return;
       }
 
@@ -588,10 +601,12 @@ export default function PatientHomeScreen() {
 
   if (loading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#0EA5E9" />
-        <Text style={styles.loadingText}>Loading Patient Portal...</Text>
-      </View>
+      <LoadingIndicator
+        message="Loading Patient Portal..."
+        color="#0284C7"
+        fullScreen={true}
+        variant="all"
+      />
     );
   }
 
@@ -652,7 +667,7 @@ export default function PatientHomeScreen() {
               >
                 <View style={styles.heroMainRow}>
                   <View style={styles.heroLeftInfo}>
-                    <TouchableOpacity style={styles.avatarWrapper} onPress={handleSelectProfileImage} activeOpacity={0.85}>
+                    <TouchableOpacity style={styles.avatarWrapper} onPress={() => router.push("/patient/profile")} activeOpacity={0.85}>
                       <View style={styles.avatarCircleBg}>
                         {profileImageUri ? (
                           <Image
@@ -688,7 +703,7 @@ export default function PatientHomeScreen() {
                   <View style={styles.heroActionButtonsRow}>
                     <TouchableOpacity
                       style={styles.heroIconBtn}
-                      onPress={handleEditProfile}
+                      onPress={() => router.push("/patient/profile")}
                       activeOpacity={0.85}
                     >
                       <Ionicons name="person-outline" size={18} color="#0284C7" />
@@ -995,7 +1010,7 @@ export default function PatientHomeScreen() {
 
           <TouchableOpacity
             style={styles.tabItem}
-            onPress={handleEditProfile}
+            onPress={() => router.push("/patient/profile")}
           >
             <Ionicons name="person-outline" size={22} color={activeTab === "profile" ? "#0EA5E9" : "#94A3B8"} />
             <Text style={[styles.tabLabel, activeTab === "profile" ? styles.tabLabelActive : null]}>Profile</Text>
@@ -1222,11 +1237,8 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     overflow: "hidden",
     marginBottom: 18,
-    shadowColor: "#0284C7",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
     elevation: 6,
+    boxShadow: "0px 8px 12px rgba(2, 132, 199, 0.2)",
   },
   heroBannerGradient: {
     paddingHorizontal: 20,

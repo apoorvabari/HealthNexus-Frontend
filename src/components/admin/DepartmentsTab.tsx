@@ -28,6 +28,7 @@ import {
 } from "../../services/HospitalService";
 import PrimaryButton from "../buttons/PrimaryButton";
 import CustomInput from "../inputs/CustomInput";
+import CustomSelect from "../inputs/CustomSelect";
 
 import { AdminTheme, getStatusStyle } from "../../constants/adminTheme";
 import PaginationControls from "../ui/PaginationControls";
@@ -652,28 +653,16 @@ export default function DepartmentsTab() {
               }}
               showsVerticalScrollIndicator={false}
             >
-              <Text style={styles.label}>
-                Select Hospital
-              </Text>
-
-              <View style={styles.pickerContainer}>
-                <Picker
-                  mode="dropdown"
-                  dropdownIconColor="#64748B"
-                  selectedValue={dHospitalId}
-                  onValueChange={setDHospitalId}
-                  style={styles.picker as any}
-                >
-                  {hospitals.map((hospital) => (
-                    <Picker.Item
-                      key={hospital.id}
-                      label={hospital.hospitalName}
-                      value={hospital.id}
-                      color="#0F172A"
-                    />
-                  ))}
-                </Picker>
-              </View>
+              <CustomSelect
+                label="Select Hospital *"
+                value={dHospitalId}
+                onValueChange={(val) => setDHospitalId(val)}
+                options={hospitals.map((hospital) => ({
+                  label: hospital.hospitalName,
+                  value: hospital.id,
+                }))}
+                placeholder="-- Choose Hospital --"
+              />
 
               <CustomInput
                 label="Department Code"
@@ -1273,9 +1262,10 @@ const styles = StyleSheet.create({
   modalContainer: {
     backgroundColor: AdminTheme.surface,
     width: "100%",
-    maxWidth: 500,
+    maxWidth: 460,
     borderRadius: AdminTheme.borderRadius.xl,
-    padding: 24,
+    padding: 20,
+    overflow: "hidden",
     ...AdminTheme.shadows.medium,
   },
 

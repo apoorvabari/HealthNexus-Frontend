@@ -78,9 +78,9 @@ export default function UnifiedLoginScreen() {
   const roleKey = (queryRole || "").toLowerCase().trim();
 
   // Animations
-  const [logoFade] = useState(() => new Animated.Value(0));
+  const [logoFade] = useState(() => new Animated.Value(1));
   const [logoSlide] = useState(() => new Animated.Value(-20));
-  const [formFade] = useState(() => new Animated.Value(0));
+  const [formFade] = useState(() => new Animated.Value(1));
   const [formSlide] = useState(() => new Animated.Value(30));
   const [bgScale] = useState(() => new Animated.Value(1.1));
   const [bgTranslateX] = useState(() => new Animated.Value(0));
@@ -381,6 +381,8 @@ export default function UnifiedLoginScreen() {
         "Unable to login. Please check your email and password.";
       const isBlocked = message.toLowerCase().includes("blocked");
       const isEmailNotFound = message.toLowerCase().includes("email not found");
+      const isIncorrectPassword = message.toLowerCase().includes("incorrect password") || message.toLowerCase().includes("invalid password");
+      const isCaptchaError = message.toLowerCase().includes("captcha");
       const isVerify = message.toLowerCase().includes("verify");
 
       let errorTitle = "Login Failed";
@@ -390,7 +392,14 @@ export default function UnifiedLoginScreen() {
         errorTitle = "Account Access Blocked";
         errorType = "BLOCKED";
       } else if (isEmailNotFound) {
-        errorTitle = "Account Not Found";
+        errorTitle = "Email Not Found";
+        setErrors((prev) => ({ ...prev, email: "No account registered with this email address." }));
+      } else if (isIncorrectPassword) {
+        errorTitle = "Incorrect Password";
+        setErrors((prev) => ({ ...prev, password: "Password is incorrect. Please try again." }));
+      } else if (isCaptchaError) {
+        errorTitle = "CAPTCHA Verification Failed";
+        setErrors((prev) => ({ ...prev, captcha: message }));
       } else if (isVerify) {
         errorTitle = "Email Verification Required";
         setUseCaptchaOverride(true);

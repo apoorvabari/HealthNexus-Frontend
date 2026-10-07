@@ -16,6 +16,7 @@ import Toast from "react-native-toast-message";
 import { createHospital, deleteHospital, getAllHospitals, HospitalResponse, updateHospital } from "../../services/HospitalService";
 import PrimaryButton from "../buttons/PrimaryButton";
 import CustomInput from "../inputs/CustomInput";
+import CustomSelect from "../inputs/CustomSelect";
 
 import { AdminTheme, getStatusStyle } from "../../constants/adminTheme";
 import PaginationControls from "../ui/PaginationControls";
@@ -246,11 +247,11 @@ export default function HospitalsTab() {
       newErrors.pin = "PIN code must be a valid 6-digit code";
     }
 
-    // Registration Number
+    // Registration Number (exactly 8 characters)
     if (!hRegNo.trim()) {
       newErrors.regNo = "Registration number is required";
-    } else if (hRegNo.trim().length < 3 || hRegNo.trim().length > 30) {
-      newErrors.regNo = "Registration number must be 3 to 30 characters";
+    } else if (hRegNo.trim().length !== 8) {
+      newErrors.regNo = "Registration number must be exactly 8 characters";
     } else if (!/^[a-zA-Z0-9/_\-]+$/.test(hRegNo.trim())) {
       newErrors.regNo = "Registration number must be alphanumeric";
     }
@@ -763,13 +764,13 @@ export default function HospitalsTab() {
                 label="Registration Number *"
                 value={hRegNo}
                 onChangeText={(text) => {
-                  setHRegNo(text);
+                  setHRegNo(text.slice(0, 8));
                   clearError("regNo");
                 }}
                 error={formErrors.regNo}
-                maxLength={30}
+                maxLength={8}
                 autoCapitalize="characters"
-                placeholder="e.g. REG-MH-2024-001"
+                placeholder="e.g. REG12345"
               />
 
               <CustomInput
@@ -796,25 +797,21 @@ export default function HospitalsTab() {
                 placeholder="e.g. 74.4776"
               />
 
-              <Text style={styles.label}>Hospital Type *</Text>
-              <View style={[styles.pickerContainer, formErrors.type ? styles.pickerContainerError : null]}>
-                <Picker
-                  mode="dropdown"
-                  dropdownIconColor="#64748B"
-                  selectedValue={hType}
-                  onValueChange={(value) => {
-                    setHType(value);
-                    clearError("type");
-                  }}
-                  style={styles.picker as any}
-                >
-                  <Picker.Item label="Clinic" value="CLINIC" color="#0F172A" />
-                  <Picker.Item label="Government" value="GOVERNMENT" color="#0F172A" />
-                  <Picker.Item label="Private" value="PRIVATE" color="#0F172A" />
-                  <Picker.Item label="Trust" value="TRUST" color="#0F172A" />
-                </Picker>
-              </View>
-              {formErrors.type ? <Text style={styles.pickerErrorText}>{formErrors.type}</Text> : null}
+              <CustomSelect
+                label="Hospital Type *"
+                value={hType}
+                onValueChange={(val) => {
+                  setHType(val);
+                  clearError("type");
+                }}
+                error={formErrors.type}
+                options={[
+                  { label: "Clinic", value: "CLINIC" },
+                  { label: "Government", value: "GOVERNMENT" },
+                  { label: "Private", value: "PRIVATE" },
+                  { label: "Trust", value: "TRUST" },
+                ]}
+              />
 
               <View style={styles.modalActionRow}>
                 <TouchableOpacity onPress={() => { blurActiveFocus(); setShowManageModal(false); }} style={styles.modalCancelBtn}><Text style={styles.modalCancelText}>Cancel</Text></TouchableOpacity>
@@ -945,8 +942,8 @@ const styles = StyleSheet.create({
   statusDot: { width: 6, height: 6, borderRadius: 3 },
   horizontalCardActions: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: AdminTheme.border },
   cardActionBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 4 },
-  modalOverlay: { flex: 1, backgroundColor: "rgba(15,23,42,0.5)", justifyContent: "center", alignItems: "center", padding: 20 },
-  modalContainer: { backgroundColor: AdminTheme.surface, width: "100%", maxWidth: 500, borderRadius: AdminTheme.borderRadius.xl, padding: 24, ...AdminTheme.shadows.medium },
+  modalOverlay: { flex: 1, backgroundColor: "rgba(15,23,42,0.5)", justifyContent: "center", alignItems: "center", padding: 16 },
+  modalContainer: { backgroundColor: AdminTheme.surface, width: "100%", maxWidth: 460, borderRadius: AdminTheme.borderRadius.xl, padding: 20, overflow: "hidden", ...AdminTheme.shadows.medium },
   modalHeaderRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 15 },
   modalTitle: { fontSize: 20, fontWeight: "bold", color: AdminTheme.textPrimary },
   statusBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: AdminTheme.borderRadius.pill },
@@ -959,7 +956,7 @@ const styles = StyleSheet.create({
   statusButtonsRow: { flexDirection: "row", gap: 10, marginBottom: 20 },
   bigActionBtn: { flex: 1, paddingVertical: 16, borderRadius: 12, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 },
   bigActionBtnText: { fontSize: 16, fontWeight: "bold" },
-  pickerContainer: { backgroundColor: "#F1F5F9", borderRadius: 12, overflow: "hidden", marginBottom: 15, borderWidth: 1, borderColor: "rgba(0,0,0,0.05)", minHeight: 48, justifyContent: "center", width: "100%" },
+  pickerContainer: { backgroundColor: "#F1F5F9", borderRadius: 12, overflow: "hidden", marginBottom: 15, borderWidth: 1, borderColor: "rgba(0,0,0,0.05)", minHeight: 48, justifyContent: "center", width: "100%", maxWidth: "100%" as any },
   pickerContainerError: {
     borderColor: "#EF4444",
     borderWidth: 1.5,
@@ -971,7 +968,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     marginLeft: 4,
   },
-  picker: { height: 50, color: "#1E293B", borderWidth: 0, outlineStyle: "none" as any },
+  picker: { height: 50, color: "#1E293B", borderWidth: 0, outlineStyle: "none" as any, width: "100%", maxWidth: "100%" as any },
   modalActionRow: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 12, marginTop: 20 },
   modalCancelBtn: { padding: 12 },
   modalCancelText: { color: "#64748B", fontWeight: "bold" },

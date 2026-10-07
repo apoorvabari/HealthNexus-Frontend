@@ -76,11 +76,19 @@ export default function AdminHeader({
             <Ionicons name="notifications-outline" size={24} color="#0F766E" />
             <View style={styles.notificationDot} />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.avatarBtn}>
+          <TouchableOpacity
+            style={styles.avatarBtn}
+            onPress={() => onTabChange("SETTINGS")}
+            activeOpacity={0.8}
+          >
             <View style={styles.avatarCircle}>
-              <Text style={styles.avatarText}>
-                {sessionUser?.accountName ? sessionUser.accountName.charAt(0).toUpperCase() : "A"}
-              </Text>
+              {sessionUser?.avatarUri ? (
+                <Image source={{ uri: sessionUser.avatarUri }} style={styles.avatarImage} />
+              ) : (
+                <Text style={styles.avatarText}>
+                  {sessionUser?.accountName ? sessionUser.accountName.charAt(0).toUpperCase() : "A"}
+                </Text>
+              )}
             </View>
           </TouchableOpacity>
           {onLogout && (
@@ -207,12 +215,21 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   avatarCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: "rgba(15, 118, 110, 0.15)",
     justifyContent: "center",
     alignItems: "center",
+    overflow: "hidden",
+    borderWidth: 1.5,
+    borderColor: "#0F766E",
+  },
+  avatarImage: {
+    width: "100%",
+    height: "100%",
+    borderRadius: 18,
+    resizeMode: "cover",
   },
   avatarText: {
     color: "#0F766E",

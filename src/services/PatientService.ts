@@ -8,6 +8,7 @@ export interface PatientResponse {
   dateOfBirth?: string;
   gender?: string;
   bloodGroup?: string;
+  phoneNumber?: string;
   emergencyContactName?: string;
   emergencyContactPhone?: string;
   relationship?: string;
