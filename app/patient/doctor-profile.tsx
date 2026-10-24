@@ -19,6 +19,7 @@ import {
 import { getSelectedHospitalId } from "../../src/storage/AuthStorage";
 import { subscribeTopic, unsubscribeTopic } from "../../src/services/websocket";
 import Toast from "react-native-toast-message";
+import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
 
 export default function PatientDoctorProfileScreen() {
   const router = useRouter();
@@ -118,10 +119,12 @@ export default function PatientDoctorProfileScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#0F766E" />
-        <Text style={styles.loadingText}>Loading profile...</Text>
-      </SafeAreaView>
+      <LoadingIndicator
+        message="Loading Doctor Profile..."
+        color="#0F766E"
+        fullScreen={true}
+        variant="all"
+      />
     );
   }
 

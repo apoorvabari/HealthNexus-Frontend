@@ -1,19 +1,21 @@
 import React, { useState, useEffect } from "react";
 import {
-  SafeAreaView,
   View,
   Text,
   StyleSheet,
   FlatList,
   TouchableOpacity,
-  ActivityIndicator,
   RefreshControl,
 } from "react-native";
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 import CustomInput from "../../src/components/inputs/CustomInput";
 import { getAllPatients, PatientResponse } from "../../src/services/PatientService";
+import { PatientCardSkeleton } from "../../src/components/ui/Skeleton";
+import EmptyState from "../../src/components/ui/EmptyState";
+import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
 
 export default function ReceptionistPatientsScreen() {
   const router = useRouter();
@@ -43,10 +45,18 @@ export default function ReceptionistPatientsScreen() {
     fetchPatients(search);
   }, [search]);
 
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/receptionist/home");
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+        <TouchableOpacity style={styles.backBtn} onPress={handleBack}>
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Patient Directory</Text>
@@ -67,10 +77,11 @@ export default function ReceptionistPatientsScreen() {
       </View>
 
       {loading ? (
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" color="#0284C7" />
-          <Text style={styles.loadingText}>Loading patients...</Text>
-        </View>
+        <LoadingIndicator
+          message="Loading Patient Directory..."
+          color="#0284C7"
+          variant="all"
+        />
       ) : (
         <FlatList
           data={patients}
@@ -78,10 +89,13 @@ export default function ReceptionistPatientsScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); fetchPatients(search, false); }} />}
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Ionicons name="people-outline" size={48} color="#94A3B8" />
-              <Text style={styles.emptyText}>No registered patients found.</Text>
-            </View>
+            <EmptyState
+              icon="people-outline"
+              title="No Registered Patients Found"
+              description={search.trim() ? "No patients matching your search criteria." : "Start by registering walk-in patients."}
+              actionTitle="Register New Patient"
+              onAction={() => router.push("/receptionist/register-patient")}
+            />
           }
           renderItem={({ item }) => (
             <View style={styles.card}>
@@ -90,7 +104,7 @@ export default function ReceptionistPatientsScreen() {
                   <Ionicons name="person" size={20} color="#0284C7" />
                 </View>
                 <View style={styles.infoCol}>
-                  <Text style={styles.name}>{item.fullName || item.username || "Patient"}</Text>
+                  <Text style={styles.name}>{item.accountName || item.fullName || (item.firstName ? `${item.firstName} ${item.lastName || ''}`.trim() : item.username) || "Patient"}</Text>
                   <Text style={styles.meta}>Code: {item.patientCode || item.id} • {item.bloodGroup || "N/A"}</Text>
                   {item.emergencyContactPhone ? (
                     <Text style={styles.meta}>Phone: {item.emergencyContactPhone}</Text>
@@ -104,19 +118,20 @@ export default function ReceptionistPatientsScreen() {
 
       {/* Bottom Navigation */}
       <View style={styles.bottomNav}>
-        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/home' as any)}>
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/home' as any)} activeOpacity={0.8}>
           <Ionicons name="home-outline" size={22} color="#64748B" />
           <Text style={styles.navText}>Home</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/appointments' as any)}>
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/appointments' as any)} activeOpacity={0.8}>
           <Ionicons name="calendar-outline" size={22} color="#64748B" />
           <Text style={styles.navText}>Appointments</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/patients' as any)}>
-          <Ionicons name="people" size={22} color="#0284C7" />
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/patients' as any)} activeOpacity={0.8}>
+          <Ionicons name="people" size={22} color="#7C3AED" />
           <Text style={[styles.navText, styles.activeNavText]}>Patients</Text>
+          <View style={styles.activeTabIndicator} />
         </TouchableOpacity>
-        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/more' as any)}>
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/more' as any)} activeOpacity={0.8}>
           <Ionicons name="menu-outline" size={22} color="#64748B" />
           <Text style={styles.navText}>More</Text>
         </TouchableOpacity>
@@ -170,15 +185,24 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
+    marginHorizontal: 16,
+    marginBottom: "4%",
+    borderRadius: 32,
+    borderWidth: 1,
+    borderColor: "rgba(226, 232, 240, 0.7)",
     height: 60,
     backgroundColor: "#FFFFFF",
     flexDirection: "row",
     justifyContent: "space-around",
     alignItems: "center",
-    borderTopWidth: 1,
-    borderTopColor: "#E2E8F0",
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 10,
   },
   navItem: { alignItems: "center", justifyContent: "center", flex: 1 },
-  navText: { fontSize: 10, color: "#64748B", marginTop: 2 },
-  activeNavText: { color: "#0284C7", fontWeight: "700" },
+  navText: { fontSize: 11, color: "#64748B", marginTop: 2, fontWeight: "600" },
+  activeNavText: { color: "#7C3AED", fontWeight: "800" },
+  activeTabIndicator: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: "#7C3AED", marginTop: 2 },
 });

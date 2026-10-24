@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from "react";
+import { SafeAreaView } from 'react-native-safe-area-context';
+
 import {
   View,
   Text,
@@ -8,8 +10,7 @@ import {
   Dimensions,
   ScrollView,
   Animated,
-  SafeAreaView,
-  StatusBar
+  StatusBar,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";

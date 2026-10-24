@@ -22,9 +22,13 @@ export interface PatientResponse {
   [key: string]: any;
 }
 
-export const getAllPatients = async (search = ""): Promise<PatientResponse[]> => {
+export const getAllPatients = async (search = "", hospitalId?: string): Promise<PatientResponse[]> => {
   const params = search ? `?search=${encodeURIComponent(search)}` : "";
-  const response = await api.get<PatientResponse[]>(`/api/patients${params}`);
+  const headers: Record<string, string> = {};
+  if (hospitalId) {
+    headers["X-Hospital-Id"] = hospitalId;
+  }
+  const response = await api.get<PatientResponse[]>(`/api/patients${params}`, { headers });
   return response.data;
 };
 

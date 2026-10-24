@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Animated, Image, Platform } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { AdminTheme } from "../../constants/adminTheme";
 import { LinearGradient } from "expo-linear-gradient";
+import { useEffect, useState } from "react";
+import { Animated, Image, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { AdminTheme } from "../../constants/adminTheme";
 import type { HospitalResponse } from "../../services/HospitalService";
+import CustomSelect from "../inputs/CustomSelect";
+import { NotificationBell } from "../ui/NotificationBell";
 
 
 export type TabType = "OVERVIEW" | "DOCTORS" | "HOSPITALS" | "DEPARTMENTS" | "USERS" | "SETTINGS";
@@ -56,7 +58,7 @@ export default function AdminHeader({
 
   return (
     <Animated.View style={[styles.headerContainer, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
-      
+
       {/* Top Bar */}
       <View style={styles.topBar}>
         <View style={styles.logoRow}>
@@ -72,18 +74,15 @@ export default function AdminHeader({
         </View>
 
         <View style={styles.topRight}>
-          <TouchableOpacity style={styles.iconBtn}>
-            <Ionicons name="notifications-outline" size={24} color="#0F766E" />
-            <View style={styles.notificationDot} />
-          </TouchableOpacity>
+          <NotificationBell portalRole="admin" size={24} color="#0F766E" />
           <TouchableOpacity
             style={styles.avatarBtn}
             onPress={() => onTabChange("SETTINGS")}
             activeOpacity={0.8}
           >
             <View style={styles.avatarCircle}>
-              {sessionUser?.avatarUri ? (
-                <Image source={{ uri: sessionUser.avatarUri }} style={styles.avatarImage} />
+              {sessionUser?.avatarUri || sessionUser?.profilePicture || sessionUser?.profileImage ? (
+                <Image source={{ uri: sessionUser.avatarUri || sessionUser.profilePicture || sessionUser.profileImage }} style={styles.avatarImage} />
               ) : (
                 <Text style={styles.avatarText}>
                   {sessionUser?.accountName ? sessionUser.accountName.charAt(0).toUpperCase() : "A"}
@@ -99,52 +98,57 @@ export default function AdminHeader({
           )}
         </View>
       </View>
-
-      {/* Greeting */}
-      <View style={styles.greetingSection}>
-        <View style={styles.greetingRow}>
-          <Ionicons name="sunny" size={24} color="#FBBF24" style={{ marginRight: 8 }} />
-          <Text style={styles.greetingText}>Good morning, {sessionUser?.accountName || "Admin"}</Text>
-        </View>
-        <Text style={styles.lastLoginText}>Last login: {formatLastLogin(sessionUser?.lastLogin)}</Text>
-      </View>
-
-      {/* Hero Banner */}
-      <View style={styles.heroBanner}>
-        <LinearGradient
-          colors={["#E0F2FE", "#F0F9FF"]}
-          style={StyleSheet.absoluteFill}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-        />
-        <Image 
-          source={require("../../assets/images/hero-illustration.jpg")} 
-          style={styles.heroBgImage} 
-          resizeMode="cover" 
-        />
-        <View style={styles.heroContent}>
-          <Text style={styles.heroTag}>HEALTHNEXUS ADMIN</Text>
-          <Text style={styles.heroTitle}>Manage Hospitals, Users{"\n"}and System Operations</Text>
-          <Text style={styles.heroSubtitle}>Complete control over your healthcare{"\n"}infrastructure and resources.</Text>
-          
-          <View style={styles.heroBadgesContainer}>
-            <View style={styles.heroBadgeItem}>
-              <Ionicons name="shield-checkmark" size={13} color="#059669" />
-              <Text style={styles.heroBadgeText}>Secure</Text>
+      
+      {/* Greeting & Hero Banner - Only for Dashboard (OVERVIEW) tab */}
+      {activeTab === "OVERVIEW" && (
+        <>
+          {/* Greeting */}
+          <View style={styles.greetingSection}>
+            <View style={styles.greetingRow}>
+              <Ionicons name="sunny" size={24} color="#FBBF24" style={{ marginRight: 8 }} />
+              <Text style={styles.greetingText}>Good morning, {sessionUser?.accountName || "Admin"}</Text>
             </View>
-            <Text style={styles.heroBadgeDivider}>|</Text>
-            <View style={styles.heroBadgeItem}>
-              <Ionicons name="clipboard-outline" size={13} color="#059669" />
-              <Text style={styles.heroBadgeText}>Efficient</Text>
-            </View>
-            <Text style={styles.heroBadgeDivider}>|</Text>
-            <View style={styles.heroBadgeItem}>
-              <Ionicons name="sparkles" size={13} color="#059669" />
-              <Text style={styles.heroBadgeText}>Reliable</Text>
+            <Text style={styles.lastLoginText}>Last login: {formatLastLogin(sessionUser?.lastLogin)}</Text>
+          </View>
+
+          {/* Hero Banner */}
+          <View style={styles.heroBanner}>
+            <LinearGradient
+              colors={["#E0F2FE", "#F0F9FF"]}
+              style={StyleSheet.absoluteFill}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+            />
+            <Image
+              source={require("../../assets/images/hero-illustration.jpg")}
+              style={styles.heroBgImage}
+              resizeMode="cover"
+            />
+            <View style={styles.heroContent}>
+              <Text style={styles.heroTag}>HEALTHNEXUS ADMIN</Text>
+              <Text style={styles.heroTitle}>Manage Hospitals, Users{"\n"}and System Operations</Text>
+              <Text style={styles.heroSubtitle}>Complete control over your healthcare{"\n"}infrastructure and resources.</Text>
+
+              <View style={styles.heroBadgesContainer}>
+                <View style={styles.heroBadgeItem}>
+                  <Ionicons name="shield-checkmark" size={13} color="#059669" />
+                  <Text style={styles.heroBadgeText}>Secure</Text>
+                </View>
+                <Text style={styles.heroBadgeDivider}>|</Text>
+                <View style={styles.heroBadgeItem}>
+                  <Ionicons name="clipboard-outline" size={13} color="#059669" />
+                  <Text style={styles.heroBadgeText}>Efficient</Text>
+                </View>
+                <Text style={styles.heroBadgeDivider}>|</Text>
+                <View style={styles.heroBadgeItem}>
+                  <Ionicons name="sparkles" size={13} color="#059669" />
+                  <Text style={styles.heroBadgeText}>Reliable</Text>
+                </View>
+              </View>
             </View>
           </View>
-        </View>
-      </View>
+        </>
+      )}
 
     </Animated.View>
   );
@@ -160,7 +164,33 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     paddingHorizontal: 20,
-    marginBottom: 20,
+    marginBottom: 12,
+  },
+  hospitalSelectorContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    marginBottom: 14,
+    gap: 10,
+  },
+  hospitalSelectorBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "rgba(15, 118, 110, 0.08)",
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "rgba(15, 118, 110, 0.2)",
+  },
+  hospitalSelectorLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#0F766E",
+  },
+  hospitalSelectInput: {
+    marginBottom: 0,
   },
   logoRow: {
     flexDirection: "row",

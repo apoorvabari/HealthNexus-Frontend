@@ -27,13 +27,19 @@ import {
   DepartmentResponse,
   getDepartmentsByHospital,
 } from "../../src/services/DepartmentService";
+import {
+  PublicHospitalResponse,
+  getPublicHospitals,
+} from "../../src/services/HospitalService";
 import { getSelectedHospitalId } from "../../src/storage/AuthStorage";
 import { subscribeTopic, unsubscribeTopic } from "../../src/services/websocket";
+import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
 
 export default function PatientDoctorsScreen() {
   const router = useRouter();
 
   const [doctors, setDoctors] = useState<DoctorResponse[]>([]);
+  const [hospitals, setHospitals] = useState<PublicHospitalResponse[]>([]);
   const [departments, setDepartments] = useState<DepartmentResponse[]>([]);
 
   const [search, setSearch] = useState("");
@@ -171,6 +177,12 @@ export default function PatientDoctorsScreen() {
         if (active) {
           setHospitalId(activeHospitalId || "");
         }
+
+        getPublicHospitals().then((hospList) => {
+          if (active && hospList) {
+            setHospitals(hospList);
+          }
+        }).catch(() => {});
 
         const initialOnline = await getOnlineDoctors();
         if (active) {
@@ -418,10 +430,12 @@ export default function PatientDoctorsScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#0F766E" />
-        <Text style={styles.loadingText}>Finding doctors...</Text>
-      </SafeAreaView>
+      <LoadingIndicator
+        message="Finding available doctors..."
+        color="#0F766E"
+        fullScreen={true}
+        variant="all"
+      />
     );
   }
 
@@ -490,6 +504,30 @@ export default function PatientDoctorsScreen() {
 
               {showFilters && (
                 <View style={styles.filters}>
+                  <Text style={styles.label}>Hospital</Text>
+                  <View style={styles.pickerWrapper}>
+                    <Picker
+                      mode="dropdown"
+                      dropdownIconColor="#64748B"
+                      selectedValue={hospitalId}
+                      onValueChange={(val) => {
+                        setHospitalId(val);
+                        setDepartmentId("");
+                      }}
+                      style={styles.picker}
+                    >
+                      <Picker.Item label="All Hospitals" value="" color="#64748B" />
+                      {hospitals.map((hosp) => (
+                        <Picker.Item
+                          key={hosp.id}
+                          label={`${hosp.hospitalName || hosp.name || "Hospital"}${hosp.city ? ` (${hosp.city})` : ""}`}
+                          value={String(hosp.id)}
+                          color="#0F172A"
+                        />
+                      ))}
+                    </Picker>
+                  </View>
+
                   <Text style={styles.label}>Specialization</Text>
                   <View style={styles.pickerWrapper}>
                     <Picker

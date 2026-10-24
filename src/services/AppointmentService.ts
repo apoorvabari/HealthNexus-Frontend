@@ -62,9 +62,15 @@ export const createAppointment = async (
     consultationMode: data.consultationMode || "OPD",
   };
 
+  const headers: Record<string, string> = {};
+  if (data?.hospitalId) {
+    headers["X-Hospital-Id"] = data.hospitalId;
+  }
+
   const response = await api.post<AppointmentResponse>(
     "/api/appointments",
     payload,
+    { headers }
   );
 
   return response.data;

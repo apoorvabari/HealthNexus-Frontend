@@ -1,5 +1,5 @@
 import api from "./api";
-import { getSelectedHospitalId } from "../storage/AuthStorage";
+import { getSelectedHospitalId, setSelectedHospitalId } from "../storage/AuthStorage";
 
 export interface ReceptionistResponse {
   id: string;
@@ -89,7 +89,19 @@ export const registerReceptionist = createReceptionistProfile;
 export const registerWalkInPatient = async (
   data: any
 ): Promise<any> => {
-  const selectedHospitalId = await getSelectedHospitalId();
+  let selectedHospitalId = await getSelectedHospitalId();
+  if (!selectedHospitalId) {
+    try {
+      const me = await getCurrentReceptionistProfile();
+      if (me?.hospitalId) {
+        selectedHospitalId = me.hospitalId;
+        await setSelectedHospitalId(me.hospitalId);
+      }
+    } catch (e) {
+      // ignore
+    }
+  }
+
   const headers: Record<string, string> = {};
   if (selectedHospitalId) {
     headers["X-Hospital-Id"] = selectedHospitalId;

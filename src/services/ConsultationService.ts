@@ -35,3 +35,25 @@ export const getConsultationByAppointmentId = async (
   );
   return response.data;
 };
+
+export const startConsultationApi = async (data: {
+  appointmentId: string;
+  remarks?: string;
+}): Promise<ConsultationResponse> => {
+  const response = await api.post<ConsultationResponse>(
+    "/api/consultations/start",
+    data,
+  );
+  return response.data;
+};
+
+export const completeConsultationApi = async (
+  consultationId: string,
+  remarks?: string,
+): Promise<ConsultationResponse> => {
+  const response = await api.post<ConsultationResponse>(
+    `/api/consultations/${consultationId}/complete`,
+    { remarks },
+  );
+  return response.data;
+};

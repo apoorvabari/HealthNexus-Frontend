@@ -22,6 +22,7 @@ import {
   getPatientPrescriptions,
   PrescriptionResponse,
 } from "../../src/services/PrescriptionService";
+import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
 
 const formatDate = (dateStr?: string): string => {
   if (!dateStr) return "—";
@@ -316,6 +317,17 @@ export default function PrescriptionsScreen() {
     setModalVisible(true);
   };
 
+  if (loading) {
+    return (
+      <LoadingIndicator
+        message="Loading Prescriptions..."
+        color="#8B5CF6"
+        fullScreen={true}
+        variant="all"
+      />
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="light-content" backgroundColor="#0F0A1E" />
@@ -350,13 +362,7 @@ export default function PrescriptionsScreen() {
         </TouchableOpacity>
       </LinearGradient>
 
-      {}
-      {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color="#6C63FF" />
-          <Text style={styles.loadingText}>Loading prescriptions…</Text>
-        </View>
-      ) : prescriptions.length === 0 ? (
+      {prescriptions.length === 0 ? (
         <View style={styles.center}>
           <View style={styles.emptyIcon}>
             <Ionicons name="medical-outline" size={48} color="#4B5563" />

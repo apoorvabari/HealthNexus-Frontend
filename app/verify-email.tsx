@@ -1,10 +1,11 @@
 import React, { useRef, useState } from "react";
+import { SafeAreaView } from 'react-native-safe-area-context';
+
 import {
   View,
   Text,
   StyleSheet,
   ActivityIndicator,
-  SafeAreaView,
   TouchableOpacity,
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";

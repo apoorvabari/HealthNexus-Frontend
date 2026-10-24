@@ -26,6 +26,7 @@ import {
   getMedicalHistoryPdf,
   MedicalHistoryResponse,
 } from "../../src/services/MedicalHistoryService";
+import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
 
 const formatDate = (dateStr?: string): string => {
   if (!dateStr) return "—";
@@ -465,6 +466,17 @@ export default function MedicalRecordsScreen() {
     setModalVisible(true);
   };
 
+  if (loading) {
+    return (
+      <LoadingIndicator
+        message="Loading Medical History..."
+        color="#8B5CF6"
+        fullScreen={true}
+        variant="all"
+      />
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="light-content" backgroundColor="#0F0A1E" />
@@ -510,13 +522,7 @@ export default function MedicalRecordsScreen() {
         </TouchableOpacity>
       </LinearGradient>
 
-      {}
-      {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color="#6C63FF" />
-          <Text style={styles.loadingText}>Loading your history…</Text>
-        </View>
-      ) : records.length === 0 ? (
+      {records.length === 0 ? (
         <View style={styles.center}>
           <View style={styles.emptyIcon}>
             <Ionicons name="medical-outline" size={52} color="#4B5563" />

@@ -1,22 +1,25 @@
 import React, { useState, useEffect } from "react";
 import {
-  SafeAreaView,
   View,
   Text,
   StyleSheet,
   FlatList,
   TouchableOpacity,
-  ActivityIndicator,
   RefreshControl,
 } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 import { getQueueByHospital, updateQueueStatus, QueueResponse } from "../../src/services/QueueService";
 import { getSelectedHospitalId } from "../../src/storage/AuthStorage";
+import { AppointmentCardSkeleton } from "../../src/components/ui/Skeleton";
+import EmptyState from "../../src/components/ui/EmptyState";
+import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
 
 export default function ReceptionistQueueScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [queue, setQueue] = useState<QueueResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -81,10 +84,18 @@ export default function ReceptionistQueueScreen() {
     }
   };
 
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/receptionist/home");
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+        <TouchableOpacity style={styles.backBtn} onPress={handleBack}>
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Hospital Live Queue</Text>
@@ -94,10 +105,11 @@ export default function ReceptionistQueueScreen() {
       </View>
 
       {loading ? (
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" color="#0284C7" />
-          <Text style={styles.loadingText}>Loading queue...</Text>
-        </View>
+        <LoadingIndicator
+          message="Loading Hospital Live Queue..."
+          color="#D97706"
+          variant="all"
+        />
       ) : (
         <FlatList
           data={queue}
@@ -105,10 +117,11 @@ export default function ReceptionistQueueScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); fetchQueue(false); }} />}
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Ionicons name="list-outline" size={48} color="#94A3B8" />
-              <Text style={styles.emptyText}>No active queue records found.</Text>
-            </View>
+            <EmptyState
+              icon="list-outline"
+              title="No Active Queue Records"
+              description="Patients checked in for today will appear here in the live queue."
+            />
           }
           renderItem={({ item }) => {
             const currentStatus = item.queueStatus || item.status || "WAITING";
@@ -150,6 +163,26 @@ export default function ReceptionistQueueScreen() {
           }}
         />
       )}
+
+      {/* Fixed Bottom Navigation Bar */}
+      <View style={[styles.bottomNav, { paddingBottom: Math.max(insets.bottom, 4), height: 60 + Math.max(insets.bottom, 0) }]}>
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/home' as any)} activeOpacity={0.8}>
+          <Ionicons name="home-outline" size={22} color="#64748B" />
+          <Text style={styles.navText}>Home</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/appointments' as any)} activeOpacity={0.8}>
+          <Ionicons name="calendar-outline" size={22} color="#64748B" />
+          <Text style={styles.navText}>Appointments</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/patients' as any)} activeOpacity={0.8}>
+          <Ionicons name="people-outline" size={22} color="#64748B" />
+          <Text style={styles.navText}>Patients</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/more' as any)} activeOpacity={0.8}>
+          <Ionicons name="menu" size={22} color="#64748B" />
+          <Text style={styles.navText}>More</Text>
+        </TouchableOpacity>
+      </View>
     </SafeAreaView>
   );
 }
@@ -171,7 +204,7 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 18, fontWeight: "700", color: "#0F172A" },
   centered: { flex: 1, justifyContent: "center", alignItems: "center" },
   loadingText: { marginTop: 12, fontSize: 14, color: "#64748B" },
-  listContent: { padding: 16, gap: 12 },
+  listContent: { padding: 16, paddingBottom: 90, gap: 12 },
   emptyContainer: { alignItems: "center", justifyContent: "center", paddingTop: 60 },
   emptyText: { marginTop: 12, fontSize: 14, color: "#64748B" },
   card: {
@@ -183,13 +216,13 @@ const styles = StyleSheet.create({
   },
   cardHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
   tokenBox: {
-    backgroundColor: "#0284C7",
+    backgroundColor: "#7C3AED",
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 6,
     alignItems: "center",
   },
-  tokenLabel: { fontSize: 9, fontWeight: "700", color: "#E0F2FE" },
+  tokenLabel: { fontSize: 9, fontWeight: "700", color: "#EDE9FE" },
   tokenNumber: { fontSize: 16, fontWeight: "800", color: "#FFFFFF" },
   infoCol: { flex: 1 },
   patientName: { fontSize: 15, fontWeight: "700", color: "#0F172A" },
@@ -198,7 +231,31 @@ const styles = StyleSheet.create({
   badgeText: { fontSize: 12, fontWeight: "600" },
   actionRow: { flexDirection: "row", gap: 8, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: "#F1F5F9" },
   btn: { flex: 1, height: 36, borderRadius: 8, justifyContent: "center", alignItems: "center" },
-  inConsultBtn: { backgroundColor: "#0284C7" },
+  inConsultBtn: { backgroundColor: "#7C3AED" },
   completeBtn: { backgroundColor: "#10B981" },
   btnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  bottomNav: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    marginHorizontal: 16,
+    marginBottom: "4%",
+    borderRadius: 32,
+    borderWidth: 1,
+    borderColor: "rgba(226, 232, 240, 0.7)",
+    backgroundColor: "#FFFFFF",
+    flexDirection: "row",
+    justifyContent: "space-around",
+    alignItems: "center",
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 10,
+  },
+  navItem: { alignItems: "center", justifyContent: "center", flex: 1, paddingVertical: 4 },
+  navText: { fontSize: 11, color: "#64748B", marginTop: 2, fontWeight: "600" },
+  activeNavText: { color: "#7C3AED", fontWeight: "800" },
+  activeTabIndicator: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: "#7C3AED", marginTop: 2 },
 });

@@ -1,13 +1,15 @@
 import React, { useState } from "react";
 import {
-  SafeAreaView,
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
+  Modal,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { SafeAreaView } from 'react-native-safe-area-context';
+import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 import CustomInput from "../../src/components/inputs/CustomInput";
@@ -17,29 +19,48 @@ import { getSelectedHospitalId } from "../../src/storage/AuthStorage";
 
 export default function ReceptionistCheckInScreen() {
   const router = useRouter();
-  const [appointmentId, setAppointmentId] = useState("");
+  const { appointmentId: paramAppointmentId } = useLocalSearchParams<{ appointmentId?: string }>();
+  const [appointmentId, setAppointmentId] = useState(paramAppointmentId ? String(paramAppointmentId) : "");
+  const [appointmentIdError, setAppointmentIdError] = useState("");
   const [patientId, setPatientId] = useState("");
   const [doctorId, setDoctorId] = useState("");
   const [loading, setLoading] = useState(false);
 
+  React.useEffect(() => {
+    if (paramAppointmentId) {
+      setAppointmentId(String(paramAppointmentId));
+    }
+  }, [paramAppointmentId]);
+
   const handleCheckIn = async () => {
-    if (!appointmentId.trim() && (!patientId.trim() || !doctorId.trim())) {
+    setAppointmentIdError("");
+    const trimmedApptId = appointmentId.trim();
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+    if (!trimmedApptId) {
+      setAppointmentIdError("Appointment ID is required.");
       Toast.show({
         type: "error",
-        text1: "Check-In Required",
-        text2: "Provide either Appointment ID or both Patient ID & Doctor ID.",
+        text1: "Appointment ID Required",
+        text2: "Please enter a valid Appointment ID UUID.",
+      });
+      return;
+    }
+
+    if (!uuidRegex.test(trimmedApptId)) {
+      setAppointmentIdError("Must be a valid UUID format (e.g. 123e4567-e89b-12d3-a456-426614174000).");
+      Toast.show({
+        type: "error",
+        text1: "Invalid Appointment ID",
+        text2: "Appointment ID must be a valid UUID (e.g. 123e4567-e89b-12d3-a456-426614174000).",
       });
       return;
     }
 
     try {
       setLoading(true);
-      const hospitalId = await getSelectedHospitalId();
       await checkInPatient({
-        appointmentId: appointmentId.trim() || undefined,
-        patientId: patientId.trim() || undefined,
-        doctorId: doctorId.trim() || undefined,
-        hospitalId: hospitalId || undefined,
+        appointmentId: trimmedApptId,
       });
 
       Toast.show({
@@ -48,6 +69,7 @@ export default function ReceptionistCheckInScreen() {
         text2: "Patient has been checked in and added to the queue.",
       });
       setAppointmentId("");
+      setAppointmentIdError("");
       setPatientId("");
       setDoctorId("");
     } catch (err: any) {
@@ -61,10 +83,18 @@ export default function ReceptionistCheckInScreen() {
     }
   };
 
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/receptionist/home");
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+        <TouchableOpacity style={styles.backBtn} onPress={handleBack}>
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Patient Front Desk Check-In</Text>
@@ -79,30 +109,14 @@ export default function ReceptionistCheckInScreen() {
           </Text>
 
           <CustomInput
-            label="Appointment ID"
-            placeholder="e.g. appt-12345"
+            label="Appointment ID (UUID) *"
+            placeholder="e.g. 123e4567-e89b-12d3-a456-426614174000"
             value={appointmentId}
-            onChangeText={setAppointmentId}
-          />
-
-          <View style={styles.dividerRow}>
-            <View style={styles.dividerLine} />
-            <Text style={styles.dividerText}>OR MANUAL ENTRY</Text>
-            <View style={styles.dividerLine} />
-          </View>
-
-          <CustomInput
-            label="Patient ID"
-            placeholder="e.g. pat-987"
-            value={patientId}
-            onChangeText={setPatientId}
-          />
-
-          <CustomInput
-            label="Doctor ID"
-            placeholder="e.g. doc-456"
-            value={doctorId}
-            onChangeText={setDoctorId}
+            onChangeText={(text) => {
+              setAppointmentId(text);
+              if (appointmentIdError) setAppointmentIdError("");
+            }}
+            error={appointmentIdError}
           />
 
           <PrimaryButton
@@ -113,6 +127,15 @@ export default function ReceptionistCheckInScreen() {
           />
         </View>
       </ScrollView>
+
+      <Modal visible={loading} transparent animationType="fade">
+        <LoadingIndicator
+          message="Checking In Patient & Generating Token..."
+          color="#0284C7"
+          fullScreen
+          variant="all"
+        />
+      </Modal>
     </SafeAreaView>
   );
 }

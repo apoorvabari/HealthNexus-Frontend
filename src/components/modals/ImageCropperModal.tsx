@@ -240,16 +240,20 @@ export default function ImageCropperModal({
         const srcW = Math.min(origW - srcX, CROP_BOX_SIZE * scaleFactorX);
         const srcH = Math.min(origH - srcY, CROP_BOX_SIZE * scaleFactorY);
 
-        ctx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, TARGET_SIZE, TARGET_SIZE);
-        const croppedDataUrl = canvas.toDataURL("image/jpeg", 0.92);
-
-        onCropComplete(croppedDataUrl);
+        try {
+          ctx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, TARGET_SIZE, TARGET_SIZE);
+          const croppedDataUrl = canvas.toDataURL("image/jpeg", 0.92);
+          onCropComplete(croppedDataUrl);
+        } catch (canvasErr) {
+          console.warn("Canvas toDataURL failed (likely cross-origin/CORS limitation):", canvasErr);
+          onCropComplete(imageUri);
+        }
       } else {
         // Fallback for native runtime - pass data URL directly if already base64 or original
         onCropComplete(imageUri);
       }
-    } catch (err) {
-      console.error("Error cropping image:", err);
+    } catch (err: any) {
+      console.error("Error cropping image:", err?.message || err);
       onCropComplete(imageUri);
     } finally {
       setProcessing(false);

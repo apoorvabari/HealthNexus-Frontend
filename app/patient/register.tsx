@@ -2,22 +2,26 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
+import { SafeAreaView } from 'react-native-safe-area-context';
+
 import {
   Animated,
-  Image, KeyboardAvoidingView,
+  Image,
+  KeyboardAvoidingView,
   Platform,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
-  View
+  View,
+  Modal,
 } from "react-native";
 import Toast from "react-native-toast-message";
 
 import CustomInput from "../../src/components/inputs/CustomInput";
 import MathCaptcha, { MathCaptchaRef } from "../../src/components/inputs/MathCaptcha";
 import PasswordInput from "../../src/components/inputs/PasswordInput";
+import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
 import { register } from "../../src/services/UserService";
 
 export default function PatientRegisterScreen() {
@@ -241,6 +245,17 @@ export default function PatientRegisterScreen() {
           </ScrollView>
         </KeyboardAvoidingView>
       </View>
+
+      {loading && (
+        <Modal transparent visible={loading} animationType="fade">
+          <LoadingIndicator
+            message="Creating Patient Account..."
+            color="#0F766E"
+            fullScreen={true}
+            variant="all"
+          />
+        </Modal>
+      )}
     </SafeAreaView>
   );
 }

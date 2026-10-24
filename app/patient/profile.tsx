@@ -25,7 +25,8 @@ import CustomSelect from "../../src/components/inputs/CustomSelect";
 import ImageCropperModal from "../../src/components/modals/ImageCropperModal";
 import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
 import { PatientResponse, getMyPatientProfile, updatePatientProfile } from "../../src/services/PatientService";
-import { getUserSession } from "../../src/storage/AuthStorage";
+import { getUserProfile, toggleTwoFactor } from "../../src/services/UserService";
+import { getUserSession, setSelectedHospitalId as saveSelectedHospital } from "../../src/storage/AuthStorage";
 
 export default function PatientProfileScreen() {
   const router = useRouter();
@@ -100,6 +101,11 @@ export default function PatientProfileScreen() {
         setFirstName(user.firstName || "");
         setLastName(user.lastName || "");
         setEmail(user.email || "");
+      }
+
+      const userProfile = await getUserProfile().catch(() => null);
+      if (userProfile && typeof userProfile.twoFactorEnabled === "boolean") {
+        setTwoFactorAuth(userProfile.twoFactorEnabled);
       }
 
       const pData = await getMyPatientProfile();
@@ -299,6 +305,17 @@ export default function PatientProfileScreen() {
       });
 
       setProfile(updated);
+      if (updated?.hospitalId) {
+        await saveSelectedHospital(updated.hospitalId);
+      }
+
+      // Persist Two-Factor Authentication preference
+      try {
+        await toggleTwoFactor(twoFactorAuth);
+      } catch (twoFactorErr) {
+        console.warn("Could not sync 2FA status:", twoFactorErr);
+      }
+
       Toast.show({
         type: "success",
         text1: "Profile Updated",
@@ -667,13 +684,22 @@ export default function PatientProfileScreen() {
               </View>
               <Switch
                 value={twoFactorAuth}
-                onValueChange={(val) => {
+                onValueChange={async (val) => {
                   setTwoFactorAuth(val);
-                  Toast.show({
-                    type: "info",
-                    text1: "2FA Preference",
-                    text2: val ? "Two-Factor Authentication Enabled." : "Two-Factor Authentication Disabled.",
-                  });
+                  try {
+                    await toggleTwoFactor(val);
+                    Toast.show({
+                      type: "success",
+                      text1: "Two-Factor Authentication",
+                      text2: val ? "Two-Factor Authentication is now ENABLED." : "Two-Factor Authentication is now DISABLED.",
+                    });
+                  } catch (e: any) {
+                    Toast.show({
+                      type: "info",
+                      text1: "2FA Preference",
+                      text2: val ? "2FA enabled. Click 'Save Changes' to confirm." : "2FA disabled. Click 'Save Changes' to confirm.",
+                    });
+                  }
                 }}
                 trackColor={{ false: "#CBD5E1", true: "#0F8B7B" }}
                 thumbColor="#FFFFFF"

@@ -1,21 +1,26 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useState } from "react";
+import { SafeAreaView } from 'react-native-safe-area-context';
+
 import {
   Alert,
   KeyboardAvoidingView,
   Platform,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
+  Modal,
 } from "react-native";
+import Toast from "react-native-toast-message";
+import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
 import MathCaptcha from "../../src/components/inputs/MathCaptcha";
 import { login, resendVerification } from "../../src/services/UserService";
 import { saveSession } from "../../src/storage/AuthStorage";
+import { processPostLogin, signInWithGoogle } from "../../src/services/AuthUtils";
 
 export default function ReceptionistLoginScreen() {
   const router = useRouter();
@@ -27,6 +32,7 @@ export default function ReceptionistLoginScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [isCaptchaValid, setIsCaptchaValid] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
 
   const handleResendVerification = async () => {
     const trimmedEmail = email.trim();
@@ -51,7 +57,6 @@ export default function ReceptionistLoginScreen() {
       return;
     }
 
-    // Strict Security Coupling for Captcha
     if (verificationMode === "captcha" && !isCaptchaValid) {
       Alert.alert("Security Error", "Please solve the Math Captcha correctly before signing in.");
       return;
@@ -71,18 +76,11 @@ export default function ReceptionistLoginScreen() {
 
       const response = await login(payload);
 
-      if (response?.accessToken) {
-        await saveSession(response.accessToken, {
-          id: response.id?.toString(),
-          userId: response.userId?.toString(),
-          firstName: response.firstName,
-          lastName: response.lastName,
-          email: response.email,
-          role: "RECEPTIONIST",
-        });
-      }
-
-      router.replace("/receptionist/home");
+      await processPostLogin({
+        response,
+        currentRoleKey: "receptionist",
+        router,
+      });
     } catch (error: any) {
       Alert.alert(
         "Sign In Failed",
@@ -93,8 +91,27 @@ export default function ReceptionistLoginScreen() {
     }
   };
 
-  const handleGoogleSignIn = () => {
-    Alert.alert("Google Sign-In", "Google authentication integration initialized.");
+  const handleGoogleSignIn = async () => {
+    if (loading || googleLoading) return;
+    try {
+      setGoogleLoading(true);
+      const response = await signInWithGoogle("receptionist");
+      if (response) {
+        await processPostLogin({
+          response,
+          currentRoleKey: "receptionist",
+          router,
+        });
+      }
+    } catch (error: any) {
+      if (error?.code === "auth/popup-closed-by-user" || error?.code === "auth/cancelled-popup-request") {
+        return;
+      }
+      const message = error?.response?.data?.message || error?.message || "Google Sign-In failed.";
+      Alert.alert("Google Sign-In Failed", message);
+    } finally {
+      setGoogleLoading(false);
+    }
   };
 
   return (
@@ -262,10 +279,9 @@ export default function ReceptionistLoginScreen() {
               <View style={styles.dividerLine} />
             </View>
 
-            {/* Continue with Google */}
-            <TouchableOpacity style={styles.googleButton} onPress={handleGoogleSignIn} activeOpacity={0.85}>
+            <TouchableOpacity style={styles.googleButton} onPress={handleGoogleSignIn} disabled={googleLoading || loading} activeOpacity={0.85}>
               <Ionicons name="logo-google" size={18} color="#EA4335" style={{ marginRight: 10 }} />
-              <Text style={styles.googleButtonText}>Continue with Google</Text>
+              <Text style={styles.googleButtonText}>{googleLoading ? "Connecting..." : "Continue with Google"}</Text>
             </TouchableOpacity>
           </View>
 
@@ -291,6 +307,15 @@ export default function ReceptionistLoginScreen() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <Modal visible={loading || googleLoading} transparent animationType="fade">
+        <LoadingIndicator
+          message={googleLoading ? "Connecting with Google..." : "Signing in to Reception Desk..."}
+          color="#D97706"
+          fullScreen
+          variant="all"
+        />
+      </Modal>
     </SafeAreaView>
   );
 }

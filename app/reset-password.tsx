@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -7,7 +8,8 @@ import Toast from "react-native-toast-message";
 import CustomInput from "../src/components/inputs/CustomInput";
 import PasswordInput from "../src/components/inputs/PasswordInput";
 import PrimaryButton from "../src/components/buttons/PrimaryButton";
-import { resetPassword } from "../src/services/UserService";
+import { resetPassword, verifyResetToken } from "../src/services/UserService";
+import LoadingIndicator from "../src/components/ui/LoadingIndicator";
 
 export default function ResetPasswordScreen() {
   const router = useRouter();
@@ -17,7 +19,32 @@ export default function ResetPasswordScreen() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [verifying, setVerifying] = useState(true);
+  const [isTokenValid, setIsTokenValid] = useState(false);
   const [error, setError] = useState("");
+
+  React.useEffect(() => {
+    const checkToken = async () => {
+      if (!token) {
+        setError("Missing password reset token. Please request a new link.");
+        setVerifying(false);
+        return;
+      }
+      try {
+        const res = await verifyResetToken(token);
+        if (res.valid) {
+          setIsTokenValid(true);
+        } else {
+          setError("This password reset link is invalid or has expired.");
+        }
+      } catch {
+        setError("Unable to verify reset token. Please try again.");
+      } finally {
+        setVerifying(false);
+      }
+    };
+    void checkToken();
+  }, [token]);
 
   const handleSubmit = async () => {
     setError("");
@@ -53,14 +80,31 @@ export default function ResetPasswordScreen() {
           <View style={styles.icon}><Ionicons name="lock-closed" size={26} color="#0F766E" /></View>
           <Text style={styles.title}>Create New Password</Text>
           <Text style={styles.subtitle}>Set a secure password for your HealthNexus account.</Text>
-          <CustomInput label="Account Email *" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" darkTheme={false} />
-          <PasswordInput label="New Password *" value={newPassword} onChangeText={setNewPassword} placeholder="Enter new password" darkTheme={false} />
-          <PasswordInput label="Confirm Password *" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Re-enter new password" darkTheme={false} />
-          {error ? <Text style={styles.error}>{error}</Text> : null}
-          <PrimaryButton title="Update Password" onPress={handleSubmit} loading={loading} style={styles.button} />
-          <TouchableOpacity onPress={() => router.replace("/login")} style={styles.back}>
-            <Text style={styles.backText}>Back to Login</Text>
-          </TouchableOpacity>
+          {verifying ? (
+            <LoadingIndicator
+              message="Verifying password reset link..."
+              color="#0F766E"
+              variant="all"
+            />
+          ) : !isTokenValid ? (
+            <View style={{ alignItems: "center", marginVertical: 16 }}>
+              <Text style={styles.error}>{error || "This reset link is invalid or expired."}</Text>
+              <TouchableOpacity onPress={() => router.replace("/login")} style={[styles.button, { backgroundColor: "#0F766E", paddingVertical: 12, paddingHorizontal: 24, borderRadius: 12, marginTop: 12 }]}>
+                <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Return to Login</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <>
+              <CustomInput label="Account Email *" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" darkTheme={false} />
+              <PasswordInput label="New Password *" value={newPassword} onChangeText={setNewPassword} placeholder="Enter new password" darkTheme={false} />
+              <PasswordInput label="Confirm Password *" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Re-enter new password" darkTheme={false} />
+              {error ? <Text style={styles.error}>{error}</Text> : null}
+              <PrimaryButton title="Update Password" onPress={handleSubmit} loading={loading} style={styles.button} />
+              <TouchableOpacity onPress={() => router.replace("/login")} style={styles.back}>
+                <Text style={styles.backText}>Back to Login</Text>
+              </TouchableOpacity>
+            </>
+          )}
         </View>
       </LinearGradient>
     </SafeAreaView>

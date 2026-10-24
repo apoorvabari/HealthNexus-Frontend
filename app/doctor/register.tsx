@@ -1,7 +1,17 @@
 import React, { useState, useEffect } from "react";
+import { SafeAreaView } from 'react-native-safe-area-context';
+
 import {
-  Text, StyleSheet, ScrollView, Image, KeyboardAvoidingView,
-  Platform, View, TouchableOpacity, SafeAreaView, Animated
+  Text,
+  StyleSheet,
+  ScrollView,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  View,
+  TouchableOpacity,
+  Animated,
+  Modal,
 } from "react-native";
 import { useRouter } from "expo-router";
 import Toast from "react-native-toast-message";
@@ -11,6 +21,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { register } from "../../src/services/UserService";
 import CustomInput from "../../src/components/inputs/CustomInput";
 import PasswordInput from "../../src/components/inputs/PasswordInput";
+import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
 
 export default function DoctorRegisterScreen() {
   const router = useRouter();
@@ -171,6 +182,17 @@ export default function DoctorRegisterScreen() {
           </ScrollView>
         </KeyboardAvoidingView>
       </View>
+
+      {loading && (
+        <Modal transparent visible={loading} animationType="fade">
+          <LoadingIndicator
+            message="Creating Doctor Profile..."
+            color="#1D4ED8"
+            fullScreen={true}
+            variant="all"
+          />
+        </Modal>
+      )}
     </SafeAreaView>
   );
 }

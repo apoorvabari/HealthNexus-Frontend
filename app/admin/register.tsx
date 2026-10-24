@@ -1,7 +1,13 @@
 import React from "react";
+import { SafeAreaView } from 'react-native-safe-area-context';
+
 import {
-  Text, StyleSheet, ScrollView, Image,
-  View, TouchableOpacity, SafeAreaView,
+  Text,
+  StyleSheet,
+  ScrollView,
+  Image,
+  View,
+  TouchableOpacity,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";

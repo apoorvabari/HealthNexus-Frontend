@@ -1,8 +1,19 @@
 import React, { useState, useEffect } from "react";
+import { SafeAreaView } from 'react-native-safe-area-context';
+
 import {
-  Text, StyleSheet, ScrollView, Image, KeyboardAvoidingView,
-  Platform, View, TouchableOpacity, SafeAreaView, Animated
+  Text,
+  StyleSheet,
+  ScrollView,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  View,
+  TouchableOpacity,
+  Animated,
+  Modal,
 } from "react-native";
+import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
 import { useRouter } from "expo-router";
 import Toast from "react-native-toast-message";
 import { LinearGradient } from "expo-linear-gradient";
@@ -171,6 +182,15 @@ export default function ReceptionistRegisterScreen() {
           </ScrollView>
         </KeyboardAvoidingView>
       </View>
+
+      <Modal visible={loading} transparent animationType="fade">
+        <LoadingIndicator
+          message="Creating Receptionist Account..."
+          color="#D97706"
+          fullScreen
+          variant="all"
+        />
+      </Modal>
     </SafeAreaView>
   );
 }

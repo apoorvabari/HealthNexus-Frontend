@@ -24,15 +24,29 @@ import {
 import {
   DoctorResponse,
   getAllDoctors,
+  DoctorService,
+  DoctorAffiliationRequestResponse,
 } from "../../services/DoctorService";
 
 
 import PrimaryButton from "../buttons/PrimaryButton";
 import PaginationControls from "../ui/PaginationControls";
 import SearchBar from "../ui/SearchBar";
+import CustomSelect from "../inputs/CustomSelect";
+import LoadingIndicator from "../ui/LoadingIndicator";
+import type { HospitalResponse } from "../../services/HospitalService";
 
+interface DoctorsTabProps {
+  hospitals?: HospitalResponse[];
+  selectedHospitalId?: string;
+  onHospitalChange?: (hospitalId: string) => void | Promise<void>;
+}
 
-export default function DoctorsTab() {
+export default function DoctorsTab({
+  hospitals,
+  selectedHospitalId,
+  onHospitalChange,
+}: DoctorsTabProps = {}) {
   const [doctors, setDoctors] = useState<DoctorResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -63,6 +77,53 @@ export default function DoctorsTab() {
   const [showRejectLicense, setShowRejectLicense] = useState(false);
   const [rejectLicenseRemarks, setRejectLicenseRemarks] = useState("");
   const [rejectingLicense, setRejectingLicense] = useState(false);
+
+  // Affiliation Requests State
+  const [affiliationRequests, setAffiliationRequests] = useState<DoctorAffiliationRequestResponse[]>([]);
+  const [loadingRequests, setLoadingRequests] = useState(false);
+  const [processingRequestId, setProcessingRequestId] = useState<string | null>(null);
+
+  const fetchAffiliationRequests = async () => {
+    try {
+      setLoadingRequests(true);
+      const reqs = await DoctorService.getPendingAffiliationRequestsForAdmin(
+        selectedHospitalId,
+        "PENDING"
+      );
+      setAffiliationRequests(reqs || []);
+    } catch (e) {
+      console.log("Could not load affiliation requests", e);
+    } finally {
+      setLoadingRequests(false);
+    }
+  };
+
+  const handleReviewRequest = async (requestId: string, approved: boolean) => {
+    try {
+      setProcessingRequestId(requestId);
+      await DoctorService.reviewAffiliationRequest(requestId, {
+        approved,
+        adminNotes: approved ? "Approved by Admin" : "Rejected by Admin",
+      });
+      Toast.show({
+        type: "success",
+        text1: approved ? "Request Approved" : "Request Rejected",
+        text2: approved
+          ? "Doctor affiliation granted for the requested facility."
+          : "Affiliation request has been rejected.",
+      });
+      await fetchAffiliationRequests();
+      await fetchDoctors(searchQuery, page);
+    } catch (err: any) {
+      Toast.show({
+        type: "error",
+        text1: "Action Failed",
+        text2: err?.response?.data?.message || "Could not process request",
+      });
+    } finally {
+      setProcessingRequestId(null);
+    }
+  };
 
   /*
    * ---------------------------------------------------------
@@ -106,10 +167,11 @@ export default function DoctorsTab() {
   useEffect(() => {
     const delayDebounceFn = setTimeout(() => {
       void fetchDoctors(searchQuery, page);
+      void fetchAffiliationRequests();
     }, 500);
 
     return () => clearTimeout(delayDebounceFn);
-  }, [searchQuery, page]);
+  }, [searchQuery, page, selectedHospitalId]);
 
 
   /*
@@ -252,6 +314,18 @@ export default function DoctorsTab() {
         }
       );
 
+      const updatedDoctor: DoctorResponse = {
+        ...selectedDoctor,
+        verificationStatus,
+        licenseVerified: verifyLicense,
+        degreeVerified: verifyDegree,
+        specializationVerified: verifySpecialization,
+        verificationRemarks: verificationRemarks.trim() || undefined,
+        status: verificationStatus === "APPROVED" ? "ACTIVE" : selectedDoctor.status,
+      };
+
+      setSelectedDoctor(updatedDoctor);
+
       Toast.show({
         type: "success",
         text1: "Verification Updated",
@@ -393,6 +467,123 @@ export default function DoctorsTab() {
         </Text>
       </View>
 
+      {/* PENDING AFFILIATION REQUESTS */}
+      {affiliationRequests.length > 0 && (
+        <View
+          style={{
+            backgroundColor: "#F0F9FF",
+            borderWidth: 1.5,
+            borderColor: "#BAE6FD",
+            borderRadius: 14,
+            padding: 16,
+            marginBottom: 20,
+          }}
+        >
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 12,
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Ionicons name="git-pull-request" size={18} color="#0284C7" />
+              <Text style={{ fontSize: 15, fontWeight: "700", color: "#0369A1" }}>
+                Pending Affiliation Requests ({affiliationRequests.length})
+              </Text>
+            </View>
+            {loadingRequests && <ActivityIndicator size="small" color="#0284C7" />}
+          </View>
+
+          <View style={{ gap: 10 }}>
+            {affiliationRequests.map((req) => {
+              const isProcessing = processingRequestId === req.id;
+              return (
+                <View
+                  key={req.id}
+                  style={{
+                    backgroundColor: "#FFFFFF",
+                    borderRadius: 10,
+                    padding: 12,
+                    borderWidth: 1,
+                    borderColor: "#E2E8F0",
+                  }}
+                >
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      justifyContent: "space-between",
+                      alignItems: "flex-start",
+                    }}
+                  >
+                    <View style={{ flex: 1, paddingRight: 8 }}>
+                      <Text style={{ fontSize: 14, fontWeight: "700", color: "#0F172A" }}>
+                        Dr. {req.doctorName || "Doctor"}
+                      </Text>
+                      <Text style={{ fontSize: 12, color: "#64748B", marginTop: 2 }}>
+                        Target: <Text style={{ fontWeight: "600", color: "#0F172A" }}>{req.hospitalName}</Text> (Dept: {req.departmentName})
+                      </Text>
+                      {req.reason ? (
+                        <Text style={{ fontSize: 12, color: "#475569", marginTop: 4, fontStyle: "italic" }}>
+                          &ldquo;{req.reason}&rdquo;
+                        </Text>
+                      ) : null}
+                    </View>
+
+                    <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+                      <TouchableOpacity
+                        onPress={() => handleReviewRequest(req.id, true)}
+                        disabled={isProcessing}
+                        style={{
+                          backgroundColor: "#16A34A",
+                          paddingHorizontal: 10,
+                          paddingVertical: 6,
+                          borderRadius: 6,
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 4,
+                        }}
+                      >
+                        {isProcessing ? (
+                          <ActivityIndicator size="small" color="#FFF" />
+                        ) : (
+                          <>
+                            <Ionicons name="checkmark-circle" size={14} color="#FFF" />
+                            <Text style={{ fontSize: 12, fontWeight: "700", color: "#FFF" }}>
+                              Approve
+                            </Text>
+                          </>
+                        )}
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        onPress={() => handleReviewRequest(req.id, false)}
+                        disabled={isProcessing}
+                        style={{
+                          backgroundColor: "#EF4444",
+                          paddingHorizontal: 10,
+                          paddingVertical: 6,
+                          borderRadius: 6,
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 4,
+                        }}
+                      >
+                        <Ionicons name="close-circle" size={14} color="#FFF" />
+                        <Text style={{ fontSize: 12, fontWeight: "700", color: "#FFF" }}>
+                          Reject
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+      )}
+
       {/* SEARCH */}
 
       <SearchBar
@@ -407,12 +598,11 @@ export default function DoctorsTab() {
       {/* DOCTOR LIST */}
 
       {loading && doctors.length === 0 ? (
-        <View style={styles.center}>
-          <ActivityIndicator
-            size="large"
-            color={AdminTheme.primary}
-          />
-        </View>
+        <LoadingIndicator
+          message="Loading Doctors & Medical Specialists..."
+          color={AdminTheme.primary}
+          variant="all"
+        />
       ) : error ? (
         <View style={styles.center}>
           <Text style={{color: AdminTheme.danger, marginBottom: 12}}>Failed to load doctors</Text>
@@ -429,8 +619,15 @@ export default function DoctorsTab() {
           />
 
           <Text style={styles.emptyStateText}>
-            No doctors found.
+            {searchQuery
+              ? `No doctors found matching "${searchQuery}".`
+              : "No doctors found in the active hospital."}
           </Text>
+          {hospitals && hospitals.length > 1 && (
+            <Text style={{ fontSize: 12, color: AdminTheme.textSecondary, marginTop: 6, textAlign: "center" }}>
+              Switch active hospital above to view doctors in other branches.
+            </Text>
+          )}
         </View>
       ) : (
         <View style={{ gap: 16, paddingBottom: 16 }}>
@@ -544,57 +741,45 @@ export default function DoctorsTab() {
 
             {/* PROGRESS */}
 
-            <View
-              style={
-                styles.progressContainer
-              }
-            >
-              {[1, 2, 3, 4].map(
-                (s) => (
-                  <View
-                    key={s}
-                    style={
-                      styles.progressStep
-                    }
-                  >
-                    <View
+            <View style={styles.progressContainer}>
+              {[1, 2, 3, 4].map((s) => {
+                const isStepCompleted =
+                  s === 1
+                    ? verifyLicense
+                    : s === 2
+                      ? verifyDegree
+                      : s === 3
+                        ? verifySpecialization
+                        : verificationStatus === "APPROVED";
+
+                const isCurrentOrPast = step >= s || isStepCompleted;
+
+                return (
+                  <View key={s} style={styles.progressStep}>
+                    <TouchableOpacity
+                      onPress={() => setStep(s)}
+                      activeOpacity={0.8}
                       style={[
                         styles.progressCircle,
-                        step >= s &&
-                        styles.progressCircleActive,
+                        isCurrentOrPast && styles.progressCircleActive,
+                        isStepCompleted && { backgroundColor: "#10B981", borderColor: "#10B981" },
                       ]}
                     >
-                      {step > s ? (
-                        <Ionicons
-                          name="checkmark"
-                          size={14}
-                          color="#FFF"
-                        />
+                      {isStepCompleted || step > s ? (
+                        <Ionicons name="checkmark" size={14} color="#FFF" />
                       ) : (
-                        <Text
-                          style={[
-                            styles.progressStepText,
-                            step >= s &&
-                            styles.progressStepTextActive,
-                          ]}
-                        >
+                        <Text style={[styles.progressStepText, isCurrentOrPast && styles.progressStepTextActive]}>
                           {s}
                         </Text>
                       )}
-                    </View>
+                    </TouchableOpacity>
 
                     {s < 4 && (
-                      <View
-                        style={[
-                          styles.progressLine,
-                          step > s &&
-                          styles.progressLineActive,
-                        ]}
-                      />
+                      <View style={[styles.progressLine, (step > s || isStepCompleted) && styles.progressLineActive]} />
                     )}
                   </View>
-                )
-              )}
+                );
+              })}
             </View>
 
             <ScrollView
@@ -706,8 +891,7 @@ export default function DoctorsTab() {
                     }
                   >
                     Doctor Account Status:{" "}
-                    {selectedDoctor.status ||
-                      "INACTIVE"}
+                    {verificationStatus === "APPROVED" ? "ACTIVE" : selectedDoctor.status || "INACTIVE"}
                   </Text>
 
                   <Text
@@ -716,8 +900,7 @@ export default function DoctorsTab() {
                     }
                   >
                     Doctor Verification:{" "}
-                    {selectedDoctor.verificationStatus ||
-                      "PENDING"}
+                    {verificationStatus || selectedDoctor.verificationStatus || "PENDING"}
                   </Text>
                 </View>
               )}

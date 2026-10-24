@@ -103,3 +103,15 @@ export const verifyHospital = async (
   return response.data;
 };
 
+export const HospitalService = {
+  getAllHospitals: async (search = "", page = 0, size = 100) => {
+    return await api.get(`/api/hospitals?search=${encodeURIComponent(search)}&page=${page}&size=${size}`);
+  },
+  getPublicHospitals: async () => {
+    return await api.get("/api/hospitals/public");
+  },
+  getHospitalById: async (id: string | number) => {
+    return await api.get(`/api/hospitals/${id}`);
+  },
+};
+

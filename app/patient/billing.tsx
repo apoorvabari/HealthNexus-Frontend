@@ -24,6 +24,8 @@ import {
   getPatientBillings,
   payBilling,
 } from "../../src/services/BillingService";
+import { InlineAlert } from "../../src/components/ui/InlineAlert";
+import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
 
 const formatDate = (value?: string | null) => {
   if (!value) return "—";
@@ -57,6 +59,7 @@ export default function PatientBillingScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [paying, setPaying] = useState(false);
   const [receiptLoading, setReceiptLoading] = useState(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
 
   const loadBillings = useCallback(async (refresh = false) => {
     try {
@@ -108,6 +111,7 @@ export default function PatientBillingScreen() {
           onPress: async () => {
             try {
               setPaying(true);
+              setPaymentError(null);
               const updated = await payBilling(selected.id, "ONLINE");
               setSelected(updated);
               setBillings((current) =>
@@ -117,10 +121,9 @@ export default function PatientBillingScreen() {
               );
               Alert.alert("Payment Successful", "Your invoice has been marked as paid.");
             } catch (error: any) {
-              Alert.alert(
-                "Payment Failed",
-                error?.response?.data?.message || "Unable to process payment.",
-              );
+              const msg = error?.response?.data?.message || "Unable to process payment.";
+              setPaymentError(msg);
+              Alert.alert("Payment Failed", msg);
             } finally {
               setPaying(false);
             }
@@ -172,6 +175,17 @@ export default function PatientBillingScreen() {
 
   const statusIsPaid = selected?.paymentStatus === "PAID";
 
+  if (loading) {
+    return (
+      <LoadingIndicator
+        message="Loading Invoices & Billing..."
+        color="#0F766E"
+        fullScreen={true}
+        variant="all"
+      />
+    );
+  }
+
   return (
     <View style={styles.container}>
       <View style={styles.header}>
@@ -182,12 +196,7 @@ export default function PatientBillingScreen() {
         <Ionicons name="receipt-outline" size={30} color="#0F766E" />
       </View>
 
-      {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color="#0F766E" />
-        </View>
-      ) : (
-        <FlatList
+      <FlatList
           data={billings}
           keyExtractor={(item) => item.id}
           refreshControl={
@@ -224,7 +233,6 @@ export default function PatientBillingScreen() {
             </TouchableOpacity>
           )}
         />
-      )}
 
       <Modal visible={!!selected} transparent animationType="slide" onRequestClose={() => setSelected(null)}>
         <View style={styles.modalOverlay}>
@@ -238,6 +246,11 @@ export default function PatientBillingScreen() {
 
             {selected && (
               <View style={styles.modalBody}>
+                <InlineAlert
+                  type="error"
+                  message={paymentError}
+                  onDismiss={() => setPaymentError(null)}
+                />
                 <Text style={styles.modalInvoiceNum}>{selected.invoiceNumber}</Text>
 
                 <View style={styles.modalAmountBox}>

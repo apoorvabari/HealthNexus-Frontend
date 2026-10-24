@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -13,19 +13,22 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
-  useWindowDimensions,
-  View
+  View,
+  useWindowDimensions
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import Toast from "react-native-toast-message";
 
 import PrimaryButton from "../../src/components/buttons/PrimaryButton";
 import CustomDatePicker from "../../src/components/inputs/CustomDatePicker";
+import CustomTimePicker from "../../src/components/inputs/CustomTimePicker";
 import CustomInput from "../../src/components/inputs/CustomInput";
 import CustomSelect from "../../src/components/inputs/CustomSelect";
 import ImageCropperModal from "../../src/components/modals/ImageCropperModal";
 import AppointmentConsentModal from "../../src/components/patient/AppointmentConsentModal";
 import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
+import { NotificationBell } from "../../src/components/ui/NotificationBell";
+import FloatingChatWidget from "../../src/components/ui/FloatingChatWidget";
 
 import {
   AppointmentResponse,
@@ -42,10 +45,12 @@ import {
   revokeConsent,
   updateConsent,
 } from "../../src/services/ConsentService";
-import { DoctorResponse, searchDoctorsForPatient } from "../../src/services/DoctorService";
+import { DepartmentResponse, getDepartmentsByHospital } from "../../src/services/DepartmentService";
+import { DoctorResponse, PageResponse, getAllDoctors, getDoctorById, searchDoctorsForPatient } from "../../src/services/DoctorService";
 import { HospitalResponse, getPublicHospitals } from "../../src/services/HospitalService";
 import { PatientResponse, createPatientProfile, getMyPatientProfile, updatePatientProfile } from "../../src/services/PatientService";
 import { getSelectedHospitalId, getUserSession, setSelectedHospitalId as saveSelectedHospital } from "../../src/storage/AuthStorage";
+import { InlineAlert } from "../../src/components/ui/InlineAlert";
 
 export default function PatientHomeScreen() {
   const router = useRouter();
@@ -76,13 +81,19 @@ export default function PatientHomeScreen() {
   const [postalCode, setPostalCode] = useState("");
 
   const [doctors, setDoctors] = useState<DoctorResponse[]>([]);
+  const [loadingDoctors, setLoadingDoctors] = useState(false);
   const [showBookingModal, setShowBookingModal] = useState(false);
+  const [bookingHospitalId, setBookingHospitalId] = useState("");
   const [bookingDoctorId, setBookingDoctorId] = useState("");
   const [bookingDate, setBookingDate] = useState("");
   const [bookingTime, setBookingTime] = useState("");
   const [bookingReason, setBookingReason] = useState("");
   const [bookingLoading, setBookingLoading] = useState(false);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [bookingModalError, setBookingModalError] = useState<string | null>(null);
+  const [bookingDoctorError, setBookingDoctorError] = useState<string | null>(null);
+  const [bookingDateError, setBookingDateError] = useState<string | null>(null);
+  const [bookingTimeError, setBookingTimeError] = useState<string | null>(null);
 
   const [availableSlots, setAvailableSlots] = useState<string[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
@@ -90,24 +101,126 @@ export default function PatientHomeScreen() {
   const [showConsentModal, setShowConsentModal] = useState(false);
   const [pendingAppointmentAfterConsent, setPendingAppointmentAfterConsent] = useState(false);
 
+  const fetchModalDoctors = async (explicitHospitalId?: string) => {
+    try {
+      setLoadingDoctors(true);
+      // If explicitHospitalId is provided (even empty string when user wants to clear or choose all),
+      // respect it. Otherwise fallback to current bookingHospitalId.
+      const activeHospitalId = explicitHospitalId !== undefined ? explicitHospitalId : bookingHospitalId;
+
+      const isValidUuid =
+        Boolean(activeHospitalId) &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          String(activeHospitalId).trim()
+        );
+
+      const targetHospId = isValidUuid ? String(activeHospitalId).trim() : undefined;
+
+      let docList: PageResponse<DoctorResponse> | null = null;
+      try {
+        docList = await searchDoctorsForPatient({
+          hospitalId: targetHospId,
+          page: 0,
+          size: 50,
+        });
+      } catch (err) {
+        console.warn("Primary doctor search failed, attempting fallback:", err);
+      }
+
+      if (docList && docList.content && docList.content.length > 0) {
+        setDoctors(docList.content);
+        return;
+      }
+
+      try {
+        const fallbackDocs = await searchDoctorsForPatient({ page: 0, size: 50 });
+        if (fallbackDocs && fallbackDocs.content && fallbackDocs.content.length > 0) {
+          const matchingDocs = targetHospId
+            ? fallbackDocs.content.filter(d => !d.hospitalId || String(d.hospitalId) === String(targetHospId))
+            : fallbackDocs.content;
+          setDoctors(matchingDocs.length > 0 ? matchingDocs : fallbackDocs.content);
+          return;
+        }
+      } catch (err) {
+        console.warn("Fallback doctor search without hospitalId failed:", err);
+      }
+
+      const allDocs = await getAllDoctors("", 0, 50);
+      const filteredAll = targetHospId && allDocs.content
+        ? allDocs.content.filter(d => !d.hospitalId || String(d.hospitalId) === String(targetHospId))
+        : allDocs.content;
+      setDoctors(filteredAll || allDocs.content || []);
+    } catch (err: any) {
+      console.error("Failed to load doctors:", err);
+      Toast.show({
+        type: "error",
+        text1: "Error loading doctors",
+        text2: err?.response?.data?.message || err?.message || "Failed to fetch doctors list.",
+      });
+    } finally {
+      setLoadingDoctors(false);
+    }
+  };
+
+  const { doctorId: paramDoctorId, appointmentType: paramAppointmentType } = useLocalSearchParams<{
+    doctorId?: string;
+    appointmentType?: string;
+  }>();
+
+  const [bookingDepartmentId, setBookingDepartmentId] = useState("");
+  const [modalDepartments, setModalDepartments] = useState<DepartmentResponse[]>([]);
+  const [loadingDepartments, setLoadingDepartments] = useState(false);
+
+  const fetchModalDepartments = async (targetHospId?: string) => {
+    const hospId = targetHospId !== undefined ? targetHospId : bookingHospitalId;
+    if (!hospId) {
+      setModalDepartments([]);
+      return;
+    }
+    try {
+      setLoadingDepartments(true);
+      const depts = await getDepartmentsByHospital(hospId);
+      setModalDepartments(depts || []);
+    } catch (err) {
+      console.warn("Failed to load departments for hospital:", err);
+      setModalDepartments([]);
+    } finally {
+      setLoadingDepartments(false);
+    }
+  };
+
+  useEffect(() => {
+    if (paramDoctorId) {
+      setBookingDoctorId(String(paramDoctorId));
+      setShowBookingModal(true);
+      void getDoctorById(String(paramDoctorId)).then((doc) => {
+        if (doc?.hospitalId) {
+          setBookingHospitalId(String(doc.hospitalId));
+          void fetchModalDepartments(String(doc.hospitalId));
+          void fetchModalDoctors(String(doc.hospitalId));
+        }
+        if (doc?.departmentId) {
+          setBookingDepartmentId(String(doc.departmentId));
+        }
+      }).catch(() => {});
+    }
+  }, [paramDoctorId]);
+
   useEffect(() => {
     if (showBookingModal) {
-      void (async () => {
-        try {
-          const activeHospitalId = await getSelectedHospitalId();
-          const docList = await searchDoctorsForPatient({ hospitalId: activeHospitalId || undefined, page: 0, size: 50 });
-          if (docList && docList.content && docList.content.length > 0) {
-            setDoctors(docList.content);
-            return;
-          }
-        } catch {}
-        try {
-          const fallbackDocs = await searchDoctorsForPatient({ page: 0, size: 50 });
-          setDoctors(fallbackDocs.content || []);
-        } catch (err) {
-          console.error("Failed to load doctors:", err);
-        }
-      })();
+      // Default to existing selection, or profile's hospital if not yet chosen
+      const defaultHosp = bookingHospitalId || profile?.hospitalId || "";
+      if (defaultHosp && !bookingHospitalId) {
+        setBookingHospitalId(defaultHosp);
+      }
+      void fetchModalDoctors(defaultHosp || undefined);
+      void fetchModalDepartments(defaultHosp || undefined);
+
+      if (hospitals.length === 0) {
+        getPublicHospitals().then(pubList => {
+          if (pubList) setHospitals(pubList as HospitalResponse[]);
+        }).catch(() => {});
+      }
     }
   }, [showBookingModal]);
 
@@ -252,8 +365,10 @@ export default function PatientHomeScreen() {
     try {
       setLoading(true);
       const session = await getUserSession();
-      if (!session?.id) {
-        throw new Error("Patient session not found");
+      const resolvedSessionId = session?.id || session?.userId;
+      if (!resolvedSessionId) {
+        setLoading(false);
+        return;
       }
       setSessionUser(session);
 
@@ -271,48 +386,71 @@ export default function PatientHomeScreen() {
           setSelectedHospitalId(foundProfile.hospitalId);
         }
 
-        const patientAppts = await getAppointmentsByPatient(foundProfile.id);
-        setAppointments(patientAppts);
-        await loadConsents();
+        try {
+          const patientAppts = await getAppointmentsByPatient(foundProfile.id);
+          setAppointments(patientAppts || []);
+        } catch {
+          setAppointments([]);
+        }
+
+        try {
+          await loadConsents();
+        } catch {}
+
+        try {
+          const pubHospitals = await getPublicHospitals();
+          setHospitals((pubHospitals || []) as HospitalResponse[]);
+        } catch {
+          // ignore
+        }
       } catch (err: any) {
-        if (err?.response?.status === 404) {
+        const status = err?.response?.status;
+        const msg = (err?.response?.data?.message || err?.message || "").toLowerCase();
+        if (status === 404 || msg.includes("patient profile not found") || msg.includes("not found")) {
           isProfileMissing = true;
           setNeedsProfile(true);
-          const pubHospitals = await getPublicHospitals();
-          setHospitals(pubHospitals as HospitalResponse[]);
+          try {
+            const pubHospitals = await getPublicHospitals();
+            setHospitals((pubHospitals || []) as HospitalResponse[]);
+          } catch {
+            setHospitals([]);
+          }
           await saveSelectedHospital(null);
           setSelectedHospitalId("");
         } else {
-          throw err;
+          console.warn("Patient profile load error:", err);
+          isProfileMissing = true;
+          setNeedsProfile(true);
         }
       }
 
-      try {
-        const activeHospitalId = await getSelectedHospitalId();
-        if (!activeHospitalId) {
+      if (!isProfileMissing) {
+        try {
+          const activeHospitalId = await getSelectedHospitalId();
+          let fetchedDocs: DoctorResponse[] = [];
+          if (activeHospitalId) {
+            const docList = await searchDoctorsForPatient({
+              hospitalId: activeHospitalId,
+              page: 0,
+              size: 50,
+            });
+            fetchedDocs = docList.content || [];
+          }
+          if (fetchedDocs.length === 0) {
+            const fallbackDocs = await searchDoctorsForPatient({ page: 0, size: 50 });
+            fetchedDocs = fallbackDocs.content || [];
+          }
+          if (fetchedDocs.length === 0) {
+            const allDocs = await getAllDoctors("", 0, 50);
+            fetchedDocs = allDocs.content || [];
+          }
+          setDoctors(fetchedDocs);
+        } catch (err: any) {
           setDoctors([]);
-          return;
         }
-        const docList = await searchDoctorsForPatient({
-          hospitalId: activeHospitalId,
-          page: 0,
-          size: 50,
-        });
-        setDoctors(docList.content || []);
-      } catch (err: any) {
-        setDoctors([]);
-        Toast.show({
-          type: "error",
-          text1: "Unable to Load Doctors",
-          text2: err?.response?.data?.message || err?.message || "No doctors could be loaded for your hospital.",
-        });
       }
     } catch (err: any) {
-      Toast.show({
-        type: "error",
-        text1: "Error loading dashboard",
-        text2: err?.response?.data?.message || err?.message || "Failed to load patient data",
-      });
+      console.warn("Unexpected error in loadData:", err);
     } finally {
       setLoading(false);
     }
@@ -471,18 +609,11 @@ export default function PatientHomeScreen() {
     }
     try {
       setLoadingSlots(true);
-      setAvailableSlots([]);
-      setBookingTime("");
       const slots = await getAvailableSlots(doctorId, date);
       setAvailableSlots(slots ?? []);
     } catch (error: any) {
+      console.warn("Unable to load slots, falling back to manual time picker:", error?.message);
       setAvailableSlots([]);
-      setBookingTime("");
-      Toast.show({
-        type: "error",
-        text1: "Unable to Load Slots",
-        text2: error?.response?.data?.message || error?.message || "Unable to load available appointment times.",
-      });
     } finally {
       setLoadingSlots(false);
     }
@@ -490,16 +621,27 @@ export default function PatientHomeScreen() {
 
   const handleCreateAppointment = async () => {
     if (!profile) return;
+    setBookingModalError(null);
+    setBookingDoctorError(null);
+    setBookingDateError(null);
+    setBookingTimeError(null);
+
+    let hasValidationError = false;
     if (!bookingDoctorId) {
-      Toast.show({ type: "error", text1: "Validation Error", text2: "Please select a doctor." });
-      return;
+      setBookingDoctorError("Please select a doctor.");
+      hasValidationError = true;
     }
     if (!bookingDate) {
-      Toast.show({ type: "error", text1: "Validation Error", text2: "Please select an appointment date." });
-      return;
+      setBookingDateError("Please select an appointment date.");
+      hasValidationError = true;
     }
     if (!bookingTime) {
-      Toast.show({ type: "error", text1: "Validation Error", text2: "Please select an available appointment time." });
+      setBookingTimeError("Please select an appointment time.");
+      hasValidationError = true;
+    }
+
+    if (hasValidationError) {
+      setBookingModalError("Please fill in all required fields marked with *.");
       return;
     }
 
@@ -509,19 +651,36 @@ export default function PatientHomeScreen() {
       if (consent.status !== "GRANTED") {
         setPendingAppointmentAfterConsent(true);
         setShowConsentModal(true);
+        setBookingLoading(false);
         return;
       }
-      await submitAppointmentBooking();
-    } catch (error: any) {
-      if (error?.response?.status === 404) {
+    } catch (consentErr: any) {
+      if (consentErr?.response?.status === 404) {
         setPendingAppointmentAfterConsent(true);
         setShowConsentModal(true);
+        setBookingLoading(false);
         return;
       }
+      console.warn("Consent check error:", consentErr);
+      setPendingAppointmentAfterConsent(true);
+      setShowConsentModal(true);
+      setBookingLoading(false);
+      return;
+    }
+
+    try {
+      await submitAppointmentBooking();
+    } catch (bookingErr: any) {
+      const errorMsg =
+        bookingErr?.response?.data?.message ||
+        (typeof bookingErr?.response?.data === "string" ? bookingErr.response.data : null) ||
+        bookingErr?.message ||
+        "Unable to complete appointment booking.";
+      setBookingModalError(errorMsg);
       Toast.show({
         type: "error",
-        text1: "Consent Check Failed",
-        text2: error?.response?.data?.message || error?.message || "Unable to verify appointment consent.",
+        text1: "Booking Failed",
+        text2: errorMsg,
       });
     } finally {
       setBookingLoading(false);
@@ -531,21 +690,55 @@ export default function PatientHomeScreen() {
   const submitAppointmentBooking = async () => {
     if (!profile || !bookingDoctorId || !bookingDate || !bookingTime) return;
 
-    const selectedDoc = doctors.find(d => String(d.id) === String(bookingDoctorId));
+    let selectedDoc = doctors.find(d => String(d.id) === String(bookingDoctorId));
+    if (!selectedDoc) {
+      try {
+        selectedDoc = await getDoctorById(bookingDoctorId);
+      } catch (e) {
+        // ignore
+      }
+    }
+
     if (!selectedDoc) {
       Toast.show({ type: "error", text1: "Doctor Not Found", text2: "Please select the doctor again." });
       return;
     }
 
+    // Ensure departmentId and hospitalId are resolved from the selected doctor
+    let targetHospitalId = selectedDoc.hospitalId || bookingHospitalId || profile.hospitalId;
+    let targetDepartmentId = selectedDoc.departmentId;
+
+    if (!targetDepartmentId || !targetHospitalId) {
+      try {
+        const fullDoc = await getDoctorById(selectedDoc.id);
+        if (fullDoc) {
+          targetHospitalId = fullDoc.hospitalId || targetHospitalId;
+          targetDepartmentId = fullDoc.departmentId || targetDepartmentId;
+        }
+      } catch (e) {
+        console.warn("Could not fetch detailed doctor for departmentId:", e);
+      }
+    }
+
+    if (targetHospitalId) {
+      await saveSelectedHospital(String(targetHospitalId));
+    }
+
+    const apptType = paramAppointmentType === "WALK_IN" ? "WALK_IN" : "ONLINE";
+    const consultMode = apptType === "WALK_IN" ? "OPD" : "VIDEO";
+
+    // Format time strictly to HH:mm
+    const formattedTime = bookingTime.trim().slice(0, 5);
+
     await createAppointment({
       patientId: profile.id,
       doctorId: bookingDoctorId,
-      hospitalId: selectedDoc.hospitalId || profile.hospitalId || undefined,
-      departmentId: selectedDoc.departmentId || undefined,
+      hospitalId: targetHospitalId || undefined,
+      departmentId: targetDepartmentId || undefined,
       appointmentDate: bookingDate,
-      appointmentTime: bookingTime.slice(0, 5),
-      appointmentType: "ONLINE",
-      consultationMode: "VIDEO",
+      appointmentTime: formattedTime,
+      appointmentType: apptType,
+      consultationMode: consultMode,
       remarks: bookingReason.trim(),
     });
 
@@ -563,6 +756,8 @@ export default function PatientHomeScreen() {
     setBookingTime("");
     setAvailableSlots([]);
     setBookingReason("");
+    setBookingDepartmentId("");
+    setBookingHospitalId(profile.hospitalId || "");
     await loadData();
   };
 
@@ -573,10 +768,16 @@ export default function PatientHomeScreen() {
       setBookingLoading(true);
       await submitAppointmentBooking();
     } catch (error: any) {
+      const errorMsg =
+        error?.response?.data?.message ||
+        (typeof error?.response?.data === "string" ? error.response.data : null) ||
+        error?.message ||
+        "Unable to book the appointment.";
+      setBookingModalError(errorMsg);
       Toast.show({
         type: "error",
         text1: "Booking Failed",
-        text2: error?.response?.data?.message || error?.message || "Unable to book the appointment.",
+        text2: errorMsg,
       });
     } finally {
       setBookingLoading(false);
@@ -644,10 +845,12 @@ export default function PatientHomeScreen() {
             </View>
 
             <View style={styles.topNavbarRight}>
-              <TouchableOpacity style={styles.notificationBtn} activeOpacity={0.8}>
-                <Ionicons name="notifications-outline" size={20} color="#334155" />
-                <View style={styles.notificationDot} />
-              </TouchableOpacity>
+              <NotificationBell
+                portalRole="patient"
+                size={20}
+                color="#334155"
+                style={styles.notificationBtn}
+              />
 
               <TouchableOpacity style={styles.topLogoutBtn} onPress={handleLogout} activeOpacity={0.8}>
                 <Ionicons name="log-out-outline" size={18} color="#334155" />
@@ -711,7 +914,7 @@ export default function PatientHomeScreen() {
 
                     <TouchableOpacity
                       style={styles.heroIconBtn}
-                      onPress={() => setShowConsentModal(true)}
+                      onPress={() => router.push("/patient/privacy-settings")}
                       activeOpacity={0.85}
                     >
                       <Ionicons name="shield-checkmark-outline" size={18} color="#7C3AED" />
@@ -807,6 +1010,40 @@ export default function PatientHomeScreen() {
                       placeholder="-- Select Hospital --"
                       options={hospitals.map((h) => ({ label: h.hospitalName, value: h.id }))}
                     />
+
+                    <View style={styles.formRowGroup}>
+                      <View style={{ flex: 1 }}>
+                        <CustomSelect
+                          label="Gender *"
+                          value={gender}
+                          onValueChange={setGender}
+                          options={[
+                            { label: "Male", value: "MALE" },
+                            { label: "Female", value: "FEMALE" },
+                            { label: "Other", value: "OTHER" },
+                          ]}
+                        />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <CustomSelect
+                          label="Blood Group *"
+                          value={bloodGroup}
+                          onValueChange={setBloodGroup}
+                          placeholder="Select Blood Group"
+                          options={[
+                            { label: "Select Blood Group", value: "" },
+                            { label: "A+", value: "A_POSITIVE" },
+                            { label: "A-", value: "A_NEGATIVE" },
+                            { label: "B+", value: "B_POSITIVE" },
+                            { label: "B-", value: "B_NEGATIVE" },
+                            { label: "AB+", value: "AB_POSITIVE" },
+                            { label: "AB-", value: "AB_NEGATIVE" },
+                            { label: "O+", value: "O_POSITIVE" },
+                            { label: "O-", value: "O_NEGATIVE" },
+                          ]}
+                        />
+                      </View>
+                    </View>
 
                     <CustomDatePicker
                       label="Date of Birth *"
@@ -1033,51 +1270,217 @@ export default function PatientHomeScreen() {
                   <Ionicons name="close" size={20} color="#64748B" />
                 </TouchableOpacity>
               </View>
-
               <ScrollView style={{ maxHeight: 480, marginTop: 10 }} showsVerticalScrollIndicator={false}>
+                <InlineAlert
+                  type="error"
+                  message={bookingModalError}
+                  onDismiss={() => setBookingModalError(null)}
+                />
+                <CustomSelect
+                  label="Select Hospital *"
+                  value={bookingHospitalId}
+                  onValueChange={(val) => {
+                    setBookingHospitalId(val);
+                    setBookingDepartmentId("");
+                    setBookingDoctorId("");
+                    setBookingTime("");
+                    setAvailableSlots([]);
+                    setBookingModalError(null);
+                    void fetchModalDoctors(val);
+                    void fetchModalDepartments(val);
+                  }}
+                  disabled={false}
+                  placeholder="-- Select Hospital --"
+                  options={(() => {
+                    const listToDisplay = hospitals && hospitals.length > 0
+                      ? hospitals
+                      : (profile?.hospitalId
+                          ? [{ id: profile.hospitalId, hospitalName: profile.hospitalName || "Registered Hospital" } as any]
+                          : []);
+
+                    return listToDisplay.map(h => {
+                      const name = h.hospitalName || h.name || "Hospital";
+                      const loc = h.city ? ` (${h.city})` : "";
+                      return {
+                        label: `${name}${loc}`,
+                        value: String(h.id),
+                      };
+                    });
+                  })()}
+                />
+
+                <CustomSelect
+                  label="Select Department (Optional)"
+                  value={bookingDepartmentId}
+                  onValueChange={(val) => {
+                    setBookingDepartmentId(val);
+                    setBookingDoctorId("");
+                    setBookingTime("");
+                    setAvailableSlots([]);
+                    setBookingModalError(null);
+                  }}
+                  disabled={loadingDepartments || modalDepartments.length === 0}
+                  placeholder={
+                    loadingDepartments
+                      ? "Loading departments..."
+                      : modalDepartments.length === 0
+                      ? "-- No Departments Available --"
+                      : "-- All Departments --"
+                  }
+                  options={[
+                    { label: "-- All Departments --", value: "" },
+                    ...modalDepartments.map((dept) => ({
+                      label: dept.departmentName || dept.name || "Department",
+                      value: String(dept.id),
+                    })),
+                  ]}
+                />
+
                 <CustomSelect
                   label="Select Doctor *"
                   value={bookingDoctorId}
                   onValueChange={(val) => {
                     setBookingDoctorId(val);
+                    if (bookingDoctorError) setBookingDoctorError(null);
+                    if (bookingModalError) setBookingModalError(null);
+                    const matchedDoc = doctors.find(d => String(d.id) === String(val));
+                    if (matchedDoc?.hospitalId) {
+                      setBookingHospitalId(String(matchedDoc.hospitalId));
+                    }
+                    if (matchedDoc?.departmentId) {
+                      setBookingDepartmentId(String(matchedDoc.departmentId));
+                    }
                     if (val && bookingDate) {
                       void loadAvailableSlots(val, bookingDate);
                     }
                   }}
-                  placeholder="-- Select Doctor --"
-                  options={doctors.map(d => {
-                    const fullNameFromParts = [d.firstName, d.middleName, d.lastName].filter(Boolean).join(" ");
-                    const rawName = d.accountName || d.fullName || d.name || fullNameFromParts || d.userName || "";
-                    const cleanedName = rawName.replace(/^Dr\.\s*/i, "").trim();
-                    const doctorName = cleanedName ? `Dr. ${cleanedName}` : `Doctor #${d.id ? String(d.id).slice(0, 6) : "N/A"}`;
-                    const spec = d.specialization ? ` (${d.specialization})` : "";
-                    return { label: `${doctorName}${spec}`, value: String(d.id || "") };
-                  })}
+                  error={bookingDoctorError || undefined}
+                  placeholder={loadingDoctors ? "Loading doctors..." : "-- Select Doctor --"}
+                  disabled={loadingDoctors}
+                  options={(() => {
+                    let scopedDocs = bookingHospitalId
+                      ? doctors.filter(d => !d.hospitalId || String(d.hospitalId) === String(bookingHospitalId))
+                      : doctors;
+                    if (bookingDepartmentId) {
+                      scopedDocs = scopedDocs.filter(d => String(d.departmentId) === String(bookingDepartmentId));
+                    }
+                    return scopedDocs.map(d => {
+                      const fullNameFromParts = [d.firstName, d.middleName, d.lastName].filter(Boolean).join(" ");
+                      const rawName = d.accountName || d.fullName || d.name || fullNameFromParts || d.userName || "";
+                      const cleanedName = rawName.replace(/^Dr\.\s*/i, "").trim();
+                      const doctorName = cleanedName ? `Dr. ${cleanedName}` : `Doctor #${d.id ? String(d.id).slice(0, 6) : "N/A"}`;
+                      const spec = d.specialization ? ` (${d.specialization})` : "General";
+                      const hosp = d.hospitalName ? ` • ${d.hospitalName}` : "";
+                      return { label: `${doctorName} (${spec})${hosp}`, value: String(d.id || "") };
+                    });
+                  })()}
                 />
+
+                {bookingDoctorId && (() => {
+                  const selectedDoctorObj = doctors.find(d => String(d.id) === String(bookingDoctorId));
+                  if (!selectedDoctorObj) return null;
+                  const dept = selectedDoctorObj.departmentName || "General Consultation";
+                  const hosp = selectedDoctorObj.hospitalName || "Hospital";
+                  return (
+                    <View style={{
+                      backgroundColor: "#F0F9FF",
+                      borderRadius: 12,
+                      padding: 12,
+                      marginBottom: 12,
+                      borderWidth: 1,
+                      borderColor: "#BAE6FD",
+                    }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 4 }}>
+                        <Ionicons name="medical-outline" size={16} color="#0284C7" style={{ marginRight: 6 }} />
+                        <Text style={{ fontSize: 13, fontWeight: "700", color: "#0369A1" }}>
+                          Department: {dept}
+                        </Text>
+                      </View>
+                      <View style={{ flexDirection: "row", alignItems: "center" }}>
+                        <Ionicons name="business-outline" size={16} color="#0284C7" style={{ marginRight: 6 }} />
+                        <Text style={{ fontSize: 12, fontWeight: "500", color: "#0284C7" }}>
+                          Hospital: {hosp}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })()}
 
                 <CustomDatePicker
                   label="Appointment Date *"
                   value={bookingDate}
                   onChange={(d) => {
                     setBookingDate(d);
+                    if (bookingDateError) setBookingDateError(null);
+                    if (bookingModalError) setBookingModalError(null);
                     if (bookingDoctorId && d) {
                       void loadAvailableSlots(bookingDoctorId, d);
                     }
                   }}
                   minimumDate={new Date()}
                 />
+                {bookingDateError ? (
+                  <Text style={{ fontSize: 12, color: "#DC2626", marginTop: -8, marginBottom: 10 }}>
+                    {bookingDateError}
+                  </Text>
+                ) : null}
 
                 {loadingSlots ? (
                   <ActivityIndicator size="small" color="#0284C7" style={{ marginVertical: 10 }} />
-                ) : Boolean(bookingDoctorId && bookingDate) ? (
-                  <CustomSelect
-                    label="Available Time Slot *"
-                    value={bookingTime}
-                    onValueChange={setBookingTime}
-                    placeholder="-- Select Time Slot --"
-                    options={availableSlots.map(s => ({ label: s, value: s }))}
-                  />
-                ) : null}
+                ) : availableSlots.length > 0 ? (
+                  <View style={{ marginBottom: 12 }}>
+                    <CustomSelect
+                      label="Available Time Slot *"
+                      value={bookingTime}
+                      onValueChange={(t) => {
+                        setBookingTime(t);
+                        if (bookingTimeError) setBookingTimeError(null);
+                        if (bookingModalError) setBookingModalError(null);
+                      }}
+                      error={bookingTimeError || undefined}
+                      placeholder="-- Select Time Slot --"
+                      options={availableSlots.map(s => ({ label: s, value: s }))}
+                    />
+                    <TouchableOpacity
+                      onPress={() => setAvailableSlots([])}
+                      style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-end", marginTop: 4 }}
+                    >
+                      <Ionicons name="time-outline" size={14} color="#0284C7" />
+                      <Text style={{ fontSize: 12, color: "#0284C7", marginLeft: 4, fontWeight: "600" }}>
+                        Pick Custom Time Instead
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <View style={{ marginBottom: 12 }}>
+                    <CustomTimePicker
+                      label="Appointment Time *"
+                      value={bookingTime}
+                      onChange={(t) => {
+                        setBookingTime(t);
+                        if (bookingTimeError) setBookingTimeError(null);
+                        if (bookingModalError) setBookingModalError(null);
+                      }}
+                      placeholder="Select Appointment Time"
+                    />
+                    {bookingTimeError ? (
+                      <Text style={{ fontSize: 12, color: "#DC2626", marginTop: 4, marginBottom: 4 }}>
+                        {bookingTimeError}
+                      </Text>
+                    ) : null}
+                    {Boolean(bookingDoctorId && bookingDate) && (
+                      <TouchableOpacity
+                        onPress={() => void loadAvailableSlots(bookingDoctorId, bookingDate)}
+                        style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-end", marginTop: 4 }}
+                      >
+                        <Ionicons name="refresh" size={14} color="#0284C7" />
+                        <Text style={{ fontSize: 12, color: "#0284C7", marginLeft: 4, fontWeight: "600" }}>
+                          Check Available Slots
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                )}
 
                 <CustomInput
                   label="Reason for Visit / Remarks"
@@ -1132,6 +1535,7 @@ export default function PatientHomeScreen() {
           }}
         />
       </LinearGradient>
+      <FloatingChatWidget bottomOffset={82} />
       <Toast />
     </SafeAreaView>
   );
@@ -1629,16 +2033,19 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 64,
+    marginHorizontal: 16,
+    marginBottom: "4%",
+    borderRadius: 32,
+    borderWidth: 1,
+    borderColor: "rgba(226, 232, 240, 0.7)",
     backgroundColor: "#FFFFFF",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-around",
-    borderTopWidth: 1,
-    borderTopColor: "#E2E8F0",
     shadowColor: "#0F172A",
     shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
     elevation: 10,
   },
   tabItem: {

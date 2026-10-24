@@ -40,11 +40,11 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#334155",
+    color: "#1E293B",
     marginBottom: 6,
   },
   labelDark: {
-    color: "#334155",
+    color: "#1E293B",
   },
   input: {
     backgroundColor: "#FFFFFF",
@@ -60,8 +60,8 @@ const styles = StyleSheet.create({
     textAlignVertical: "center",
   },
   inputDark: {
-    backgroundColor: "rgba(255, 255, 255, 0.7)",
-    borderColor: "rgba(0, 0, 0, 0.1)",
+    backgroundColor: "#FFFFFF",
+    borderColor: "#CBD5E1",
     color: "#0F172A",
   },
   inputError: {
@@ -69,7 +69,7 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 12,
-    color: "#F87171",
+    color: "#DC2626",
     marginTop: 4,
   },
 });

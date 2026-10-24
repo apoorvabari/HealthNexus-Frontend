@@ -1,22 +1,26 @@
-import React, { useState, useEffect } from "react";
-import { View, StyleSheet, SafeAreaView, ActivityIndicator, ScrollView, TouchableOpacity, Text } from "react-native";
-import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import { useEffect, useState } from "react";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from 'react-native-safe-area-context';
 
+import AdminHeader, { TabType } from "../../src/components/admin/AdminHeader";
+import DepartmentsTab from "../../src/components/admin/DepartmentsTab";
+import DoctorsTab from "../../src/components/admin/DoctorsTab";
+import HospitalsTab from "../../src/components/admin/HospitalsTab";
+import OverviewTab from "../../src/components/admin/OverviewTab";
+import SettingsTab from "../../src/components/admin/SettingsTab";
+import UsersTab from "../../src/components/admin/UsersTab";
+import FloatingChatWidget from "../../src/components/ui/FloatingChatWidget";
+import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
+import type { HospitalResponse } from "../../src/services/HospitalService";
+import { getAllHospitals } from "../../src/services/HospitalService";
 import {
   getSelectedHospitalId,
+  getUserProfilePic,
   getUserSession,
   setSelectedHospitalId,
 } from "../../src/storage/AuthStorage";
-import { getAllHospitals } from "../../src/services/HospitalService";
-import type { HospitalResponse } from "../../src/services/HospitalService";
-import OverviewTab from "../../src/components/admin/OverviewTab";
-import DoctorsTab from "../../src/components/admin/DoctorsTab";
-import HospitalsTab from "../../src/components/admin/HospitalsTab";
-import DepartmentsTab from "../../src/components/admin/DepartmentsTab";
-import UsersTab from "../../src/components/admin/UsersTab";
-import SettingsTab from "../../src/components/admin/SettingsTab";
-import AdminHeader, { TabType } from "../../src/components/admin/AdminHeader";
 
 export default function AdminHomeScreen() {
   const router = useRouter();
@@ -45,6 +49,17 @@ export default function AdminHomeScreen() {
           router.replace("/select-portal");
           return;
         }
+
+        const userId = user.id || user.userId;
+        if (userId) {
+          const pic = await getUserProfilePic(userId);
+          if (pic) {
+            user.avatarUri = pic;
+            user.profilePicture = pic;
+            user.profileImage = pic;
+          }
+        }
+
         setSessionUser(user);
 
         const hospitalData = await getAllHospitals("", 0, 1000);
@@ -72,9 +87,12 @@ export default function AdminHomeScreen() {
 
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#8B5CF6" />
-      </View>
+      <LoadingIndicator
+        message="Loading Admin Workspace..."
+        color="#4F46E5"
+        fullScreen
+        variant="all"
+      />
     );
   }
 
@@ -82,11 +100,36 @@ export default function AdminHomeScreen() {
   const renderTab = () => {
     switch (activeTab) {
       case "OVERVIEW": return <OverviewTab key={refreshKey} onTabChange={handleTabChange} />;
-      case "DOCTORS": return <DoctorsTab key={refreshKey} />;
-      case "HOSPITALS": return <HospitalsTab key={refreshKey} />;
-      case "DEPARTMENTS": return <DepartmentsTab key={refreshKey} />;
-      case "USERS": return <UsersTab key={refreshKey} />;
-      case "SETTINGS": return <SettingsTab key={refreshKey} />;
+      case "DOCTORS": return (
+        <DoctorsTab
+          key={refreshKey}
+          hospitals={hospitals}
+          selectedHospitalId={selectedHospitalId}
+          onHospitalChange={async (hospitalId) => {
+            setSelectedHospitalIdState(hospitalId);
+            await setSelectedHospitalId(hospitalId);
+            setRefreshKey((prev) => prev + 1);
+          }}
+        />
+      );
+      case "HOSPITALS": return (
+        <HospitalsTab
+          key={refreshKey}
+          selectedHospitalId={selectedHospitalId}
+          onHospitalChange={async (hospitalId) => {
+            setSelectedHospitalIdState(hospitalId);
+            await setSelectedHospitalId(hospitalId);
+            setRefreshKey((prev) => prev + 1);
+          }}
+          onHospitalListMutated={async () => {
+            const hospitalData = await getAllHospitals("", 0, 1000);
+            setHospitals(hospitalData.content || []);
+          }}
+        />
+      );
+      case "DEPARTMENTS": return <DepartmentsTab key={refreshKey} selectedHospitalId={selectedHospitalId} />;
+      case "USERS": return <UsersTab key={refreshKey} selectedHospitalId={selectedHospitalId} />;
+      case "SETTINGS": return <SettingsTab key={refreshKey} sessionUser={sessionUser} onSessionUpdate={(updated) => setSessionUser(updated)} />;
       default: return <OverviewTab key={refreshKey} onTabChange={handleTabChange} />;
     }
   };
@@ -102,7 +145,7 @@ export default function AdminHomeScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.mainContainer}>
-        
+
         <AdminHeader
           sessionUser={sessionUser}
           activeTab={activeTab}
@@ -124,17 +167,17 @@ export default function AdminHomeScreen() {
           {bottomTabs.map((tab) => {
             const isActive = activeTab === tab.key;
             return (
-              <TouchableOpacity 
-                key={tab.key} 
-                style={styles.bottomTabBtn} 
+              <TouchableOpacity
+                key={tab.key}
+                style={styles.bottomTabBtn}
                 onPress={() => handleTabChange(tab.key)}
                 activeOpacity={0.7}
               >
                 <View style={[styles.iconContainer, isActive && styles.iconContainerActive]}>
-                  <Ionicons 
-                    name={isActive ? tab.icon : `${tab.icon}-outline`} 
-                    size={20} 
-                    color={isActive ? "#0F766E" : "#64748B"} 
+                  <Ionicons
+                    name={isActive ? tab.icon : `${tab.icon}-outline`}
+                    size={20}
+                    color={isActive ? "#0F766E" : "#64748B"}
                   />
                 </View>
                 <Text style={[styles.bottomTabText, isActive && styles.bottomTabTextActive]}>
@@ -146,6 +189,7 @@ export default function AdminHomeScreen() {
           })}
         </View>
 
+        <FloatingChatWidget bottomOffset={82} />
       </View>
     </SafeAreaView>
   );
@@ -162,12 +206,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: "#FFFFFF",
     paddingTop: 10,
-    paddingBottom: 8,
+    paddingBottom: 12,
+    marginBottom: '4%',
+    marginHorizontal: 16,
     paddingHorizontal: 12,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderTopWidth: 1,
-    borderTopColor: "rgba(226, 232, 240, 0.7)",
+    borderRadius: 32,
+    borderWidth: 1,
+    borderColor: "rgba(226, 232, 240, 0.7)",
     shadowColor: "#0F172A",
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.06,

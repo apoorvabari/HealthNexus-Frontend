@@ -54,7 +54,7 @@ export const getStompClient = async (): Promise<Client> => {
   const client = new Client({
     brokerURL: WS_BASE_URL,
     connectHeaders,
-    reconnectDelay: 5000,
+    reconnectDelay: 10000,
     heartbeatIncoming: 4000,
     heartbeatOutgoing: 4000,
   });

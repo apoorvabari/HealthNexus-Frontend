@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 
 const TOKEN_KEY = "@healthnexus_token";
+const REFRESH_TOKEN_KEY = "@healthnexus_refresh_token";
 const USER_KEY = "@healthnexus_user";
 const SELECTED_HOSPITAL_KEY = "@healthnexus_selected_hospital";
 
@@ -13,6 +14,7 @@ export interface UserSession {
   email?: string;
   role?: string;
   token?: string;
+  refreshToken?: string;
   [key: string]: any;
 }
 
@@ -121,12 +123,46 @@ export const getSelectedHospitalId = async (): Promise<string | null> => {
 };
 
 export const clearSelectedHospitalId = async (): Promise<void> => {
-  await removeItem(SELECTED_HOSPITAL_KEY);
+  try {
+    await removeItem(SELECTED_HOSPITAL_KEY);
+  } catch (error) {
+    console.error("Error clearing selected hospital:", error);
+  }
+};
+
+export const getRefreshToken = async (): Promise<string | null> => {
+  try {
+    return await getItem(REFRESH_TOKEN_KEY);
+  } catch (error) {
+    console.error("Error getting refresh token:", error);
+    return null;
+  }
+};
+
+export const setRefreshToken = async (refreshToken: string | null): Promise<void> => {
+  try {
+    if (refreshToken) {
+      await setItem(REFRESH_TOKEN_KEY, refreshToken);
+    } else {
+      await removeItem(REFRESH_TOKEN_KEY);
+    }
+  } catch (error) {
+    console.error("Error setting refresh token:", error);
+  }
+};
+
+export const setAuthToken = async (token: string): Promise<void> => {
+  try {
+    await setItem(TOKEN_KEY, token);
+  } catch (error) {
+    console.error("Error setting auth token:", error);
+  }
 };
 
 export const clearSession = async (): Promise<void> => {
   try {
     await removeItem(TOKEN_KEY);
+    await removeItem(REFRESH_TOKEN_KEY);
     await removeItem(USER_KEY);
     await removeItem(SELECTED_HOSPITAL_KEY);
   } catch (error) {
@@ -151,7 +187,7 @@ export const clearUserSession = clearSession;
 export const clearAuth = clearSession;
 export const getSession = getUserSession;
 
-export default {
+export const AuthStorage = {
   saveSession,
   saveUserSession,
   clearSession,
@@ -160,9 +196,20 @@ export default {
   getUserSession,
   getSession,
   getAuthToken,
+  getToken: getAuthToken,
+  setAuthToken,
+  setToken: setAuthToken,
+  getUser: getUserSession,
+  setUser: setUserSession,
   setSelectedHospitalId,
   getSelectedHospitalId,
   clearSelectedHospitalId,
+  setActiveHospitalId: setSelectedHospitalId,
+  getActiveHospitalId: getSelectedHospitalId,
+  clearActiveHospitalId: clearSelectedHospitalId,
+  clear: clearSession,
 };
+
+export default AuthStorage;
 
 

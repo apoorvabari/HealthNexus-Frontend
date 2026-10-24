@@ -6,6 +6,16 @@ export const login = async (credentials: any): Promise<any> => {
   return response.data;
 };
 
+export const googleLogin = async (data: { idToken: string; role: string }): Promise<any> => {
+  const response = await api.post("/api/users/google-login", data);
+  return response.data;
+};
+
+export const verifyResetToken = async (token: string): Promise<any> => {
+  const response = await api.post("/api/users/verify-reset-token", { token });
+  return response.data;
+};
+
 export const register = async (userData: any): Promise<any> => {
   const response = await api.post("/api/users/register", userData);
   return response.data;
@@ -63,6 +73,28 @@ export const logout = async (userId?: string): Promise<any> => {
   }
 };
 
+export const toggleTwoFactor = async (enabled: boolean): Promise<{ twoFactorEnabled: boolean; message: string }> => {
+  const response = await api.put<{ twoFactorEnabled: boolean; message: string }>("/api/users/2fa", { enabled });
+  return response.data;
+};
+
+export const verifyTwoFactor = async (data: { email: string; otp: string }): Promise<any> => {
+  const response = await api.post("/api/users/verify-2fa", data);
+  return response.data;
+};
+
+export const resendTwoFactorOtp = async (email: string): Promise<any> => {
+  const response = await api.post("/api/users/resend-2fa", null, {
+    params: { email: email.trim() },
+  });
+  return response.data;
+};
+
+export const getUserProfile = async (): Promise<any> => {
+  const response = await api.get("/api/users/profile");
+  return response.data;
+};
+
 export interface UserResponse {
   id: string;
   userId?: string;
@@ -81,6 +113,7 @@ export const getAllUsers = async (
   page = 0,
   size = 10,
   role?: string,
+  hospitalId?: string,
 ): Promise<PageResponse<UserResponse>> => {
   const params = new URLSearchParams({
     search,
@@ -92,8 +125,14 @@ export const getAllUsers = async (
     params.set("role", role);
   }
 
+  const headers: Record<string, string> = {};
+  if (hospitalId) {
+    headers["X-Hospital-Id"] = hospitalId;
+  }
+
   const response = await api.get<PageResponse<UserResponse>>(
     `/api/users?${params.toString()}`,
+    { headers }
   );
 
   return response.data;

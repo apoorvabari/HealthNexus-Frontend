@@ -23,6 +23,7 @@ import {
 } from "../../src/services/NotificationService";
 import { subscribeTopic, unsubscribeTopic } from "../../src/services/websocket";
 import { getUserSession } from "../../src/storage/AuthStorage";
+import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
 
 const formatDateTime = (dateStr?: string): string => {
   if (!dateStr) return "—";
@@ -69,32 +70,36 @@ export default function NotificationsScreen() {
   const [unreadCount, setUnreadCount] = useState(0);
 
   const loadNotifications = useCallback(
-    async (isRefresh = false) => {
+    async (isRefresh = false, pageToFetch?: number) => {
       try {
+        const targetPage = isRefresh ? 0 : (pageToFetch !== undefined ? pageToFetch : page);
         if (isRefresh) {
           setRefreshing(true);
           setPage(0);
-        } else if (!loadingMore) {
+        } else if (!loadingMore && targetPage === 0) {
           setLoading(true);
         }
 
-        const currentPage = isRefresh ? 0 : page;
-        const response = await getMyNotifications(currentPage, 20);
+        const response = await getMyNotifications(targetPage, 20);
+        const newNotifs = response.content || [];
 
-        const newNotifs = response.content;
-
-        if (isRefresh) {
-          setNotifications(newNotifs);
-        } else {
-          setNotifications((prev) => [...prev, ...newNotifs]);
-        }
+        setNotifications((prev) => {
+          const combined = isRefresh ? newNotifs : [...prev, ...newNotifs];
+          // Deduplicate by notification id
+          const seen = new Set<string>();
+          const uniqueList: NotificationResponse[] = [];
+          for (const item of combined) {
+            const key = String(item.id);
+            if (!seen.has(key)) {
+              seen.add(key);
+              uniqueList.push(item);
+            }
+          }
+          setUnreadCount(uniqueList.filter((n) => !n.read).length);
+          return uniqueList;
+        });
 
         setHasMore(!response.last);
-
-        const allList = isRefresh
-          ? newNotifs
-          : [...notifications, ...newNotifs];
-        setUnreadCount(allList.filter((n) => !n.read).length);
       } catch (err: any) {
         Toast.show({
           type: "error",
@@ -107,7 +112,7 @@ export default function NotificationsScreen() {
         setLoadingMore(false);
       }
     },
-    [page, notifications, loadingMore],
+    [page, loadingMore],
   );
 
   useEffect(() => {
@@ -115,7 +120,7 @@ export default function NotificationsScreen() {
 
     const run = async () => {
       if (active) {
-        await loadNotifications();
+        await loadNotifications(false, page);
       }
     };
 
@@ -124,7 +129,7 @@ export default function NotificationsScreen() {
     return () => {
       active = false;
     };
-  }, [page, loadNotifications]); 
+  }, [page]); 
 
   useEffect(() => {
     let active = true;
@@ -138,7 +143,12 @@ export default function NotificationsScreen() {
         await subscribeTopic(notifTopic, (message: unknown) => {
           if (!active) return;
           const newNotif = message as NotificationResponse;
-          setNotifications((prev) => [newNotif, ...prev]);
+          setNotifications((prev) => {
+            if (prev.some((n) => String(n.id) === String(newNotif.id))) {
+              return prev;
+            }
+            return [newNotif, ...prev];
+          });
           setUnreadCount((prev) => prev + 1);
           Toast.show({
             type: "info",
@@ -245,6 +255,17 @@ export default function NotificationsScreen() {
     );
   };
 
+  if (loading && page === 0) {
+    return (
+      <LoadingIndicator
+        message="Loading Notifications..."
+        color="#8B5CF6"
+        fullScreen={true}
+        variant="all"
+      />
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="light-content" backgroundColor="#0F0A1E" />
@@ -280,12 +301,7 @@ export default function NotificationsScreen() {
       </LinearGradient>
 
       {}
-      {loading && page === 0 ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color="#6C63FF" />
-          <Text style={styles.loadingText}>Loading notifications…</Text>
-        </View>
-      ) : notifications.length === 0 ? (
+      {notifications.length === 0 ? (
         <View style={styles.center}>
           <View style={styles.emptyIcon}>
             <Ionicons
@@ -310,7 +326,7 @@ export default function NotificationsScreen() {
       ) : (
         <FlatList
           data={notifications}
-          keyExtractor={(item) => item.id}
+          keyExtractor={(item, index) => (item?.id ? `notif-${item.id}` : `notif-idx-${index}`)}
           renderItem={renderItem}
           contentContainerStyle={styles.listContainer}
           showsVerticalScrollIndicator={false}

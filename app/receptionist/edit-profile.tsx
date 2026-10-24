@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from "react";
+import { SafeAreaView } from 'react-native-safe-area-context';
+
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  SafeAreaView,
   StatusBar,
   ActivityIndicator,
   Image,
@@ -21,7 +22,10 @@ import Toast from "react-native-toast-message";
 import { getUserSession, saveSession, getUserProfilePic, saveUserProfilePic } from "../../src/storage/AuthStorage";
 import {
   getReceptionistByAccountId,
+  getCurrentReceptionistProfile,
   updateReceptionistProfile,
+  updateCurrentReceptionistProfile,
+  createReceptionistProfile,
   ReceptionistResponse,
 } from "../../src/services/ReceptionistService";
 import CustomInput from "../../src/components/inputs/CustomInput";
@@ -29,12 +33,14 @@ import CustomDatePicker from "../../src/components/inputs/CustomDatePicker";
 import CustomSelect from "../../src/components/inputs/CustomSelect";
 import PrimaryButton from "../../src/components/buttons/PrimaryButton";
 import ImageCropperModal from "../../src/components/modals/ImageCropperModal";
+import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
 
 export default function EditProfileScreen() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [profile, setProfile] = useState<ReceptionistResponse | null>(null);
+  const [profileMissing, setProfileMissing] = useState(false);
 
   const handleGoBack = () => {
     if (router.canGoBack()) {
@@ -48,6 +54,7 @@ export default function EditProfileScreen() {
   const [employeeCode, setEmployeeCode] = useState("");
   const [shift, setShift] = useState("MORNING");
   const [joiningDate, setJoiningDate] = useState("");
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   // Profile Image & Cropper state
   const [profileImage, setProfileImage] = useState<string | null>(null);
@@ -103,8 +110,19 @@ export default function EditProfileScreen() {
         return;
       }
 
-      const res = await getReceptionistByAccountId(session.id);
+      let res: ReceptionistResponse;
+      try {
+        res = await getCurrentReceptionistProfile();
+      } catch (e: any) {
+        if (session?.id) {
+          res = await getReceptionistByAccountId(session.id);
+        } else {
+          throw e;
+        }
+      }
+
       setProfile(res);
+      setProfileMissing(false);
       setEmployeeCode(res.employeeCode || "");
       setShift(res.shift || "MORNING");
       setJoiningDate(res.joiningDate || "");
@@ -114,27 +132,52 @@ export default function EditProfileScreen() {
         setProfileImage(pic);
       }
     } catch (err: any) {
-      Toast.show({
-        type: "error",
-        text1: "Fetch Failed",
-        text2: err?.response?.data?.message || err?.message || "Could not load receptionist profile.",
-      });
+      if (err?.response?.status === 404) {
+        setProfileMissing(true);
+        Toast.show({
+          type: "error",
+          text1: "Profile Not Found",
+          text2: "No receptionist profile exists. Redirecting to home...",
+        });
+        setTimeout(() => {
+          router.replace("/receptionist/home" as any);
+        }, 1500);
+      } else {
+        Toast.show({
+          type: "error",
+          text1: "Fetch Failed",
+          text2: err?.response?.data?.message || err?.message || "Could not load receptionist profile.",
+        });
+      }
     } finally {
       setLoading(false);
     }
   };
 
   const handleSave = async () => {
+    const newErrors: Record<string, string> = {};
+
     if (!employeeCode.trim()) {
-      Toast.show({ type: "error", text1: "Validation", text2: "Employee code is required." });
+      newErrors.employeeCode = "Employee Code is required.";
+    }
+    if (!shift) {
+      newErrors.shift = "Shift selection is required.";
+    }
+    if (!joiningDate || !joiningDate.trim()) {
+      newErrors.joiningDate = "Joining Date is required.";
+    }
+
+    setFormErrors(newErrors);
+
+    if (Object.keys(newErrors).length > 0) {
+      Toast.show({ type: "error", text1: "Validation Error", text2: "Please fill in all required fields." });
       return;
     }
-    if (!profile?.id) return;
 
     try {
       setSaving(true);
       const session = await getUserSession();
-      const accountId = profile.accountId || session?.id || session?.userId;
+      const accountId = profile?.accountId || session?.id || session?.userId;
       if (!accountId) {
         throw new Error("Authenticated user ID missing. Please log in again.");
       }
@@ -154,36 +197,63 @@ export default function EditProfileScreen() {
         }
       }
 
-      await updateReceptionistProfile(profile.id, {
+      const updatedPayload = {
+        ...(profile || {}),
         accountId,
-        hospitalId: profile.hospitalId,
-        departmentId: profile.departmentId,
+        hospitalId: profile?.hospitalId,
+        departmentId: profile?.departmentId,
         employeeCode: employeeCode.trim(),
         shift,
-        joiningDate: dateFormatted || profile.joiningDate,
-        profileImage: profileImage || "",
-      });
+        joiningDate: dateFormatted || profile?.joiningDate,
+        profileImage: profileImage || profile?.profileImage || "",
+      };
+
+      let updatedRes: ReceptionistResponse;
+      try {
+        updatedRes = await updateCurrentReceptionistProfile(updatedPayload);
+      } catch (meErr) {
+        if (profile?.id) {
+          updatedRes = await updateReceptionistProfile(profile.id, updatedPayload);
+        } else if (profile?.hospitalId && profile?.departmentId) {
+          updatedRes = await createReceptionistProfile(updatedPayload);
+        } else {
+          throw meErr;
+        }
+      }
+
+      if (updatedRes) {
+        setProfile(updatedRes);
+      }
 
       Toast.show({
         type: "success",
-        text1: "Profile Updated",
-        text2: "Your profile details were saved successfully!",
+        text1: "Profile Updated Successfully! 🎉",
+        text2: "Your profile details have been updated.",
       });
+
+      if (Platform.OS !== "web") {
+        Alert.alert("Success", "Profile updated successfully!");
+      }
 
       setTimeout(() => {
         handleGoBack();
-      }, 1000);
+      }, 1200);
     } catch (err: any) {
-      let errorMsg = err?.response?.data?.message || err?.message || "Could not update profile.";
+      let errorMsg = err?.response?.data?.message || err?.message || "Could not update profile. Please try again.";
       if (err?.response?.data?.errors && typeof err.response.data.errors === "object") {
         const details = Object.values(err.response.data.errors).join(", ");
         if (details) errorMsg = details;
       }
+      
       Toast.show({
         type: "error",
-        text1: "Update Failed",
+        text1: "Profile Update Failed ❌",
         text2: errorMsg,
       });
+
+      if (Platform.OS !== "web") {
+        Alert.alert("Error", errorMsg);
+      }
     } finally {
       setSaving(false);
     }
@@ -191,9 +261,25 @@ export default function EditProfileScreen() {
 
   if (loading) {
     return (
+      <LoadingIndicator
+        message="Loading Receptionist Profile..."
+        color="#0284C7"
+        fullScreen
+        variant="all"
+      />
+    );
+  }
+
+  if (profileMissing) {
+    return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#8B5CF6" />
-        <Text style={styles.loadingText}>Loading Profile...</Text>
+        <Ionicons name="alert-circle-outline" size={48} color="#EF4444" />
+        <Text style={[styles.loadingText, { color: "#EF4444", fontSize: 16, marginTop: 16 }]}>
+          No receptionist profile found
+        </Text>
+        <Text style={[styles.loadingText, { color: "#64748B", marginTop: 8 }]}>
+          Redirecting to home...
+        </Text>
       </View>
     );
   }
@@ -258,7 +344,11 @@ export default function EditProfileScreen() {
                 label="Employee Code *"
                 placeholder="e.g. REC-101"
                 value={employeeCode}
-                onChangeText={setEmployeeCode}
+                onChangeText={(t) => {
+                  setEmployeeCode(t);
+                  if (formErrors.employeeCode) setFormErrors((prev) => ({ ...prev, employeeCode: "" }));
+                }}
+                error={formErrors.employeeCode}
                 maxLength={20}
                 darkTheme={true}
               />
@@ -267,10 +357,14 @@ export default function EditProfileScreen() {
             <CustomSelect
               label="Shift Schedule *"
               value={shift}
-              onValueChange={setShift}
+              onValueChange={(s) => {
+                setShift(s);
+                if (formErrors.shift) setFormErrors((prev) => ({ ...prev, shift: "" }));
+              }}
+              error={formErrors.shift}
               options={[
                 { label: "Morning Shift", value: "MORNING" },
-                { label: "Evening Shift", value: "EVENING" },
+                { label: "Afternoon Shift", value: "AFTERNOON" },
                 { label: "Night Shift", value: "NIGHT" },
               ]}
             />
@@ -279,7 +373,11 @@ export default function EditProfileScreen() {
               <CustomDatePicker
                 label="Joining Date *"
                 value={joiningDate}
-                onChange={setJoiningDate}
+                onChange={(d) => {
+                  setJoiningDate(d);
+                  if (formErrors.joiningDate) setFormErrors((prev) => ({ ...prev, joiningDate: "" }));
+                }}
+                error={formErrors.joiningDate}
                 maximumDate={new Date()}
               />
             </View>

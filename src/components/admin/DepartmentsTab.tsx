@@ -3,7 +3,9 @@ import { Picker } from "@react-native-picker/picker";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -33,8 +35,192 @@ import CustomSelect from "../inputs/CustomSelect";
 import { AdminTheme, getStatusStyle } from "../../constants/adminTheme";
 import PaginationControls from "../ui/PaginationControls";
 import SearchBar from "../ui/SearchBar";
+import LoadingIndicator from "../ui/LoadingIndicator";
+interface AnimatedDepartmentCardProps {
+  department: DepartmentResponse;
+  index: number;
+  hospital?: HospitalResponse;
+  openDoctors: (dept: DepartmentResponse) => void;
+  openAnalytics: (dept: DepartmentResponse) => void;
+  openEdit: (dept: DepartmentResponse) => void;
+  handleDelete: (id: string) => void;
+}
 
-export default function DepartmentsTab() {
+function AnimatedDepartmentCard({
+  department,
+  index,
+  hospital,
+  openDoctors,
+  openAnalytics,
+  openEdit,
+  handleDelete,
+}: AnimatedDepartmentCardProps) {
+  const [animValue] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    animValue.setValue(0);
+    Animated.timing(animValue, {
+      toValue: 1,
+      duration: 380,
+      delay: index * 120, // staggered left-to-right slide one by one!
+      useNativeDriver: Platform.OS !== "web",
+    }).start();
+  }, [animValue, department.id, index]);
+
+  const translateX = animValue.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-60, 0], // slide from left to right!
+  });
+
+  const opacity = animValue.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 1],
+  });
+
+  const deptName: string = department.departmentName || "";
+  const status: string = (department.status || "ACTIVE").toUpperCase();
+  const isActive = status === "ACTIVE";
+
+  const deptLower = deptName.toLowerCase();
+  let iconName: any = "medical";
+  let iconColor = "#059669";
+  let iconBg = "#D1FAE5";
+  let watermarkColor = "#059669";
+  if (deptLower.includes("cardio") || deptLower.includes("heart")) {
+    iconName = "heart"; iconColor = "#2563EB"; iconBg = "#DBEAFE"; watermarkColor = "#2563EB";
+  } else if (deptLower.includes("ortho") || deptLower.includes("bone")) {
+    iconName = "body"; iconColor = "#059669"; iconBg = "#D1FAE5"; watermarkColor = "#059669";
+  } else if (deptLower.includes("neuro") || deptLower.includes("brain")) {
+    iconName = "flash"; iconColor = "#7C3AED"; iconBg = "#EDE9FE"; watermarkColor = "#7C3AED";
+  } else if (deptLower.includes("eye") || deptLower.includes("ophthal")) {
+    iconName = "eye"; iconColor = "#0891B2"; iconBg = "#CFFAFE"; watermarkColor = "#0891B2";
+  } else if (deptLower.includes("dental") || deptLower.includes("teeth")) {
+    iconName = "happy"; iconColor = "#DB2777"; iconBg = "#FCE7F3"; watermarkColor = "#DB2777";
+  } else if (deptLower.includes("paediat") || deptLower.includes("child") || deptLower.includes("pedia")) {
+    iconName = "people"; iconColor = "#D97706"; iconBg = "#FEF3C7"; watermarkColor = "#D97706";
+  } else if (deptLower.includes("oncol") || deptLower.includes("cancer")) {
+    iconName = "nuclear"; iconColor = "#DC2626"; iconBg = "#FEE2E2"; watermarkColor = "#DC2626";
+  } else if (deptLower.includes("gyne") || deptLower.includes("obst")) {
+    iconName = "rose"; iconColor = "#EC4899"; iconBg = "#FCE7F3"; watermarkColor = "#EC4899";
+  } else if (deptLower.includes("radiol") || deptLower.includes("imaging")) {
+    iconName = "scan"; iconColor = "#0284C7"; iconBg = "#E0F2FE"; watermarkColor = "#0284C7";
+  } else if (deptLower.includes("emergency") || deptLower.includes("icu")) {
+    iconName = "warning"; iconColor = "#DC2626"; iconBg = "#FEE2E2"; watermarkColor = "#DC2626";
+  } else if (deptLower.includes("surg")) {
+    iconName = "cut"; iconColor = "#0891B2"; iconBg = "#CFFAFE"; watermarkColor = "#0891B2";
+  }
+
+  return (
+    <Animated.View
+      style={[
+        styles.richCard,
+        {
+          opacity,
+          transform: [{ translateX }],
+        },
+      ]}
+    >
+      {/* Card Body */}
+      <View style={styles.richCardBody}>
+        {/* Left Icon */}
+        <View style={[styles.deptIconBox, { backgroundColor: iconBg }]}>
+          <Ionicons name={iconName} size={36} color={iconColor} />
+        </View>
+
+        {/* Middle Content */}
+        <View style={styles.richCardContent}>
+          {/* Status Badge */}
+          <View style={[styles.statusPill, { backgroundColor: isActive ? "#D1FAE5" : "#FEE2E2" }]}>
+            <View style={[styles.statusDot, { backgroundColor: isActive ? "#10B981" : "#EF4444" }]} />
+            <Text style={[styles.statusPillText, { color: isActive ? "#065F46" : "#991B1B" }]}>
+              {status}
+            </Text>
+          </View>
+
+          {/* Name */}
+          <Text style={styles.richCardTitle} numberOfLines={1}>
+            {deptName}
+          </Text>
+
+          {/* Code row */}
+          <View style={styles.richCardMetaRow}>
+            <Ionicons name="document-text-outline" size={13} color="#64748B" />
+            <Text style={styles.richCardMetaText}>
+              Code: <Text style={{ fontWeight: "700", color: "#1E293B" }}>{department.departmentCode || "—"}</Text>
+            </Text>
+          </View>
+
+          {/* Hospital row */}
+          <View style={styles.richCardMetaRow}>
+            <Ionicons name="business-outline" size={13} color="#64748B" />
+            <Text style={styles.richCardMetaText} numberOfLines={1}>
+              Hospital:{" "}
+              <Text style={{ fontWeight: "700", color: "#1E293B" }}>
+                {hospital?.hospitalName || department.hospitalName || "Unknown"}
+              </Text>
+            </Text>
+          </View>
+
+          {/* Description */}
+          {department.description ? (
+            <Text style={styles.richCardDesc} numberOfLines={2}>
+              {department.description}
+            </Text>
+          ) : null}
+        </View>
+
+        {/* Watermark icon top-right */}
+        <View style={styles.richCardWatermark}>
+          <Ionicons name={iconName} size={72} color={watermarkColor} style={{ opacity: 0.08 }} />
+        </View>
+      </View>
+
+      {/* Divider */}
+      <View style={styles.richCardDivider} />
+
+      {/* Action Buttons */}
+      <View style={styles.richCardActions}>
+        <TouchableOpacity
+          onPress={() => openDoctors(department)}
+          style={[styles.richActionBtn, { backgroundColor: "#ECFDF5" }]}
+        >
+          <Ionicons name="people" size={15} color="#059669" />
+          <Text style={[styles.richActionText, { color: "#059669" }]}>Doctors</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={() => openAnalytics(department)}
+          style={[styles.richActionBtn, { backgroundColor: "#EFF6FF" }]}
+        >
+          <Ionicons name="stats-chart" size={15} color="#2563EB" />
+          <Text style={[styles.richActionText, { color: "#2563EB" }]}>Stats</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={() => openEdit(department)}
+          style={[styles.richActionBtn, { backgroundColor: "#F5F3FF" }]}
+        >
+          <Ionicons name="create" size={15} color="#7C3AED" />
+          <Text style={[styles.richActionText, { color: "#7C3AED" }]}>Edit</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={() => handleDelete(department.id)}
+          style={[styles.richActionBtn, { backgroundColor: "#FEF2F2" }]}
+        >
+          <Ionicons name="trash" size={15} color="#EF4444" />
+          <Text style={[styles.richActionText, { color: "#EF4444" }]}>Delete</Text>
+        </TouchableOpacity>
+      </View>
+    </Animated.View>
+  );
+}
+
+interface DepartmentsTabProps {
+  selectedHospitalId?: string;
+}
+
+export default function DepartmentsTab({ selectedHospitalId }: DepartmentsTabProps = {}) {
   // =========================================================
   // DEPARTMENT DATA
   // =========================================================
@@ -92,6 +278,11 @@ export default function DepartmentsTab() {
   const [dCode, setDCode] = useState("");
   const [dName, setDName] = useState("");
   const [dDesc, setDDesc] = useState("");
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+
+  const PAGE_SIZE = 3;
+
+
 
   // =========================================================
   // INITIAL / PAGE LOAD
@@ -103,7 +294,7 @@ export default function DepartmentsTab() {
       setError(false);
 
       const [deptData, hospData] = await Promise.all([
-        getAllDepartments(search, pageNum, 10),
+        getAllDepartments(search, pageNum, PAGE_SIZE, selectedHospitalId),
         getAllHospitals("", 0, 1000),
       ]);
 
@@ -115,7 +306,9 @@ export default function DepartmentsTab() {
 
       setHospitals(hospitalList as HospitalResponse[]);
 
-      if (
+      if (selectedHospitalId) {
+        setDHospitalId(selectedHospitalId);
+      } else if (
         hospitalList.length > 0 &&
         !dHospitalId
       ) {
@@ -143,7 +336,7 @@ export default function DepartmentsTab() {
     return () => clearTimeout(delayDebounceFn);
   // fetchData intentionally remains outside useCallback; the timeout provides debounce behavior.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchQuery, page]);
+  }, [searchQuery, page, selectedHospitalId]);
 
   // =========================================================
   // FETCH DEPARTMENTS + HOSPITALS
@@ -188,13 +381,26 @@ export default function DepartmentsTab() {
   // =========================================================
 
   const handleSave = async () => {
-    if (!dHospitalId || !dCode.trim() || !dName.trim()) {
+    const newErrors: Record<string, string> = {};
+
+    if (!dHospitalId) {
+      newErrors.hospital = "Please select a hospital.";
+    }
+    if (!dCode.trim()) {
+      newErrors.code = "Department code is required.";
+    }
+    if (!dName.trim()) {
+      newErrors.name = "Department name is required.";
+    }
+
+    setFormErrors(newErrors);
+
+    if (Object.keys(newErrors).length > 0) {
       Toast.show({
         type: "error",
         text1: "Validation Error",
-        text2: "Hospital, Code and Name are required",
+        text2: "Please fill in all mandatory department fields.",
       });
-
       return;
     }
 
@@ -444,12 +650,11 @@ export default function DepartmentsTab() {
       ===================================================== */}
 
       {loading && departments.length === 0 ? (
-        <View style={styles.center}>
-          <ActivityIndicator
-            size="large"
-            color={AdminTheme.primary}
-          />
-        </View>
+        <LoadingIndicator
+          message="Loading Clinical Departments..."
+          color={AdminTheme.primary}
+          variant="all"
+        />
       ) : error ? (
         <View style={styles.center}>
           <Text style={{color: AdminTheme.danger, marginBottom: 12}}>Failed to load departments</Text>
@@ -465,137 +670,19 @@ export default function DepartmentsTab() {
         </View>
       ) : (
         <View style={{ gap: 16, paddingBottom: 16 }}>
-          {departments.map((department) => {
+          {departments.map((department, index) => {
             const hospital = hospitals.find((h) => h.id === department.hospitalId);
-            const deptName: string = department.departmentName || "";
-            const status: string = (department.status || "ACTIVE").toUpperCase();
-            const isActive = status === "ACTIVE";
-
-            // Pick icon + colors based on department name keyword
-            const deptLower = deptName.toLowerCase();
-            let iconName: any = "medical";
-            let iconColor = "#059669";
-            let iconBg = "#D1FAE5";
-            let watermarkColor = "#059669";
-            if (deptLower.includes("cardio") || deptLower.includes("heart")) {
-              iconName = "heart"; iconColor = "#2563EB"; iconBg = "#DBEAFE"; watermarkColor = "#2563EB";
-            } else if (deptLower.includes("ortho") || deptLower.includes("bone")) {
-              iconName = "body"; iconColor = "#059669"; iconBg = "#D1FAE5"; watermarkColor = "#059669";
-            } else if (deptLower.includes("neuro") || deptLower.includes("brain")) {
-              iconName = "flash"; iconColor = "#7C3AED"; iconBg = "#EDE9FE"; watermarkColor = "#7C3AED";
-            } else if (deptLower.includes("eye") || deptLower.includes("ophthal")) {
-              iconName = "eye"; iconColor = "#0891B2"; iconBg = "#CFFAFE"; watermarkColor = "#0891B2";
-            } else if (deptLower.includes("dental") || deptLower.includes("teeth")) {
-              iconName = "happy"; iconColor = "#DB2777"; iconBg = "#FCE7F3"; watermarkColor = "#DB2777";
-            } else if (deptLower.includes("paediat") || deptLower.includes("child") || deptLower.includes("pedia")) {
-              iconName = "people"; iconColor = "#D97706"; iconBg = "#FEF3C7"; watermarkColor = "#D97706";
-            } else if (deptLower.includes("oncol") || deptLower.includes("cancer")) {
-              iconName = "nuclear"; iconColor = "#DC2626"; iconBg = "#FEE2E2"; watermarkColor = "#DC2626";
-            } else if (deptLower.includes("gyne") || deptLower.includes("obst")) {
-              iconName = "rose"; iconColor = "#EC4899"; iconBg = "#FCE7F3"; watermarkColor = "#EC4899";
-            } else if (deptLower.includes("radiol") || deptLower.includes("imaging")) {
-              iconName = "scan"; iconColor = "#0284C7"; iconBg = "#E0F2FE"; watermarkColor = "#0284C7";
-            } else if (deptLower.includes("emergency") || deptLower.includes("icu")) {
-              iconName = "warning"; iconColor = "#DC2626"; iconBg = "#FEE2E2"; watermarkColor = "#DC2626";
-            } else if (deptLower.includes("surg")) {
-              iconName = "cut"; iconColor = "#0891B2"; iconBg = "#CFFAFE"; watermarkColor = "#0891B2";
-            }
-
             return (
-              <View key={department.id} style={styles.richCard}>
-                {/* Card Body */}
-                <View style={styles.richCardBody}>
-                  {/* Left Icon */}
-                  <View style={[styles.deptIconBox, { backgroundColor: iconBg }]}>
-                    <Ionicons name={iconName} size={36} color={iconColor} />
-                  </View>
-
-                  {/* Middle Content */}
-                  <View style={styles.richCardContent}>
-                    {/* Status Badge */}
-                    <View style={[styles.statusPill, { backgroundColor: isActive ? "#D1FAE5" : "#FEE2E2" }]}>
-                      <View style={[styles.statusDot, { backgroundColor: isActive ? "#10B981" : "#EF4444" }]} />
-                      <Text style={[styles.statusPillText, { color: isActive ? "#065F46" : "#991B1B" }]}>
-                        {status}
-                      </Text>
-                    </View>
-
-                    {/* Name */}
-                    <Text style={styles.richCardTitle} numberOfLines={1}>
-                      {deptName}
-                    </Text>
-
-                    {/* Code row */}
-                    <View style={styles.richCardMetaRow}>
-                      <Ionicons name="document-text-outline" size={13} color="#64748B" />
-                      <Text style={styles.richCardMetaText}>
-                        Code: <Text style={{ fontWeight: "700", color: "#1E293B" }}>{department.departmentCode || "—"}</Text>
-                      </Text>
-                    </View>
-
-                    {/* Hospital row */}
-                    <View style={styles.richCardMetaRow}>
-                      <Ionicons name="business-outline" size={13} color="#64748B" />
-                      <Text style={styles.richCardMetaText} numberOfLines={1}>
-                        Hospital:{" "}
-                        <Text style={{ fontWeight: "700", color: "#1E293B" }}>
-                          {hospital?.hospitalName || department.hospitalName || "Unknown"}
-                        </Text>
-                      </Text>
-                    </View>
-
-                    {/* Description */}
-                    {department.description ? (
-                      <Text style={styles.richCardDesc} numberOfLines={2}>
-                        {department.description}
-                      </Text>
-                    ) : null}
-                  </View>
-
-                  {/* Watermark icon top-right */}
-                  <View style={styles.richCardWatermark}>
-                    <Ionicons name={iconName} size={72} color={watermarkColor} style={{ opacity: 0.08 }} />
-                  </View>
-                </View>
-
-                {/* Divider */}
-                <View style={styles.richCardDivider} />
-
-                {/* Action Buttons */}
-                <View style={styles.richCardActions}>
-                  <TouchableOpacity
-                    onPress={() => openDoctors(department)}
-                    style={[styles.richActionBtn, { backgroundColor: "#ECFDF5" }]}
-                  >
-                    <Ionicons name="people" size={15} color="#059669" />
-                    <Text style={[styles.richActionText, { color: "#059669" }]}>Doctors</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    onPress={() => openAnalytics(department)}
-                    style={[styles.richActionBtn, { backgroundColor: "#EFF6FF" }]}
-                  >
-                    <Ionicons name="stats-chart" size={15} color="#2563EB" />
-                    <Text style={[styles.richActionText, { color: "#2563EB" }]}>Stats</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    onPress={() => openEdit(department)}
-                    style={[styles.richActionBtn, { backgroundColor: "#F5F3FF" }]}
-                  >
-                    <Ionicons name="create" size={15} color="#7C3AED" />
-                    <Text style={[styles.richActionText, { color: "#7C3AED" }]}>Edit</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    onPress={() => handleDelete(department.id)}
-                    style={[styles.richActionBtn, { backgroundColor: "#FEF2F2" }]}
-                  >
-                    <Ionicons name="trash" size={15} color="#EF4444" />
-                    <Text style={[styles.richActionText, { color: "#EF4444" }]}>Delete</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
+              <AnimatedDepartmentCard
+                key={department.id}
+                department={department}
+                index={index}
+                hospital={hospital}
+                openDoctors={openDoctors}
+                openAnalytics={openAnalytics}
+                openEdit={openEdit}
+                handleDelete={handleDelete}
+              />
             );
           })}
         </View>
@@ -656,7 +743,11 @@ export default function DepartmentsTab() {
               <CustomSelect
                 label="Select Hospital *"
                 value={dHospitalId}
-                onValueChange={(val) => setDHospitalId(val)}
+                onValueChange={(val) => {
+                  setDHospitalId(val);
+                  if (formErrors.hospital) setFormErrors((prev) => ({ ...prev, hospital: "" }));
+                }}
+                error={formErrors.hospital}
                 options={hospitals.map((hospital) => ({
                   label: hospital.hospitalName,
                   value: hospital.id,
@@ -665,21 +756,32 @@ export default function DepartmentsTab() {
               />
 
               <CustomInput
-                label="Department Code"
+                label="Department Code *"
                 value={dCode}
-                onChangeText={setDCode}
+                onChangeText={(t) => {
+                  setDCode(t);
+                  if (formErrors.code) setFormErrors((prev) => ({ ...prev, code: "" }));
+                }}
+                error={formErrors.code}
+                placeholder="e.g. CARD-01"
               />
 
               <CustomInput
-                label="Department Name"
+                label="Department Name *"
                 value={dName}
-                onChangeText={setDName}
+                onChangeText={(t) => {
+                  setDName(t);
+                  if (formErrors.name) setFormErrors((prev) => ({ ...prev, name: "" }));
+                }}
+                error={formErrors.name}
+                placeholder="e.g. Cardiology"
               />
 
               <CustomInput
                 label="Description"
                 value={dDesc}
                 onChangeText={setDDesc}
+                placeholder="Brief description of department"
               />
 
               <View style={styles.modalActionRow}>

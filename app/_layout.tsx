@@ -1,16 +1,10 @@
-import { Stack } from "expo-router";
-import Toast from "react-native-toast-message";
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Slot } from 'expo-router';
 
 export default function RootLayout() {
   return (
-    <>
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: "#F8FAFC" },
-        }}
-      />
-      <Toast />
-    </>
+    <SafeAreaProvider>
+      <Slot />
+    </SafeAreaProvider>
   );
 }

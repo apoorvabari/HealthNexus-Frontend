@@ -91,6 +91,17 @@ export default function OverviewTab({ onTabChange }: OverviewTabProps) {
       targetTab: "DEPARTMENTS" as TabType,
     },
     {
+      id: "view-doctors",
+      title: "Doctors",
+      subtitle: "Review doctor user accounts and profiles",
+      bgColor: "#ECFEFF",
+      borderColor: "#CFFAFE",
+      iconBg: "#A5F3FC",
+      icon: <Ionicons name="medkit" size={20} color="#0891B2" />,
+      arrowColor: "#0891B2",
+      targetTab: "USERS" as TabType,
+    },
+    {
       id: "user-accounts",
       title: "User Accounts",
       subtitle: "View user profiles and manage account statuses",

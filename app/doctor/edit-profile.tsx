@@ -5,13 +5,14 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  SafeAreaView,
   StatusBar,
   ActivityIndicator,
   Image,
   Platform,
   Alert,
 } from "react-native";
+import { SafeAreaView } from 'react-native-safe-area-context';
+
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -22,10 +23,14 @@ import {
   getDoctorByAccountId,
   updateDoctorProfile,
   DoctorResponse,
+  DoctorService,
+  DoctorAffiliation,
 } from "../../src/services/DoctorService";
 import CustomInput from "../../src/components/inputs/CustomInput";
 import PrimaryButton from "../../src/components/buttons/PrimaryButton";
 import ImageCropperModal from "../../src/components/modals/ImageCropperModal";
+import RequestHospitalAccessModal from "../../src/components/modals/RequestHospitalAccessModal";
+import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
 
 const AVATAR_PRESETS = [
   "https://img.freepik.com/free-photo/doctor-offering-medical-teleconsultation_23-2149329007.jpg",
@@ -57,6 +62,37 @@ export default function DoctorEditProfileScreen() {
 
   // Final processed cropped profile image
   const [profileImage, setProfileImage] = useState<string | null>(null);
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+
+  // Affiliations state
+  const [affiliations, setAffiliations] = useState<DoctorAffiliation[]>([]);
+  const [switchingAffiliationId, setSwitchingAffiliationId] = useState<string | null>(null);
+  const [showRequestAffiliationModal, setShowRequestAffiliationModal] = useState(false);
+
+  const handleSwitchActiveDuty = async (targetHospitalId: string, affId: string) => {
+    try {
+      setSwitchingAffiliationId(affId);
+      await DoctorService.switchActiveHospital(targetHospitalId, profile?.id);
+      Toast.show({
+        type: "success",
+        text1: "Duty Location Updated",
+        text2: "Active duty hospital switched successfully.",
+      });
+      // Refresh affiliations list
+      if (profile?.id) {
+        const affs = await DoctorService.getMyAffiliations(profile.id);
+        setAffiliations(affs || []);
+      }
+    } catch (err: any) {
+      Toast.show({
+        type: "error",
+        text1: "Switch Failed",
+        text2: err?.response?.data?.message || "Could not switch active duty location",
+      });
+    } finally {
+      setSwitchingAffiliationId(null);
+    }
+  };
 
   // Cropper Modal state
   const [cropperVisible, setCropperVisible] = useState(false);
@@ -87,6 +123,14 @@ export default function DoctorEditProfileScreen() {
         setProfileImage(res.profileImage);
       } else if (session.profileImage) {
         setProfileImage(session.profileImage);
+      }
+
+      // Fetch affiliations
+      try {
+        const affs = await DoctorService.getMyAffiliations(res.id);
+        setAffiliations(affs || []);
+      } catch {
+        setAffiliations([]);
       }
     } catch (err: any) {
       Toast.show({
@@ -148,12 +192,22 @@ export default function DoctorEditProfileScreen() {
   };
 
   const handleSave = async () => {
+    const newErrors: Record<string, string> = {};
+
     if (!specialization.trim()) {
-      Toast.show({ type: "error", text1: "Validation", text2: "Specialization is required." });
-      return;
+      newErrors.specialization = "Specialization is required.";
+    }
+    if (!qualification.trim()) {
+      newErrors.qualification = "Qualification is required.";
     }
     if (!licenseNumber.trim()) {
-      Toast.show({ type: "error", text1: "Validation", text2: "License number is required." });
+      newErrors.licenseNumber = "Medical license number is required.";
+    }
+
+    setFormErrors(newErrors);
+
+    if (Object.keys(newErrors).length > 0) {
+      Toast.show({ type: "error", text1: "Validation Error", text2: "Please fill in all required fields marked in red." });
       return;
     }
     if (!profile?.id) return;
@@ -214,10 +268,12 @@ export default function DoctorEditProfileScreen() {
 
   if (loading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#0284C7" />
-        <Text style={styles.loadingText}>Loading Doctor Profile...</Text>
-      </View>
+      <LoadingIndicator
+        message="Loading Doctor Profile..."
+        color="#0284C7"
+        fullScreen={true}
+        variant="all"
+      />
     );
   }
 
@@ -341,13 +397,38 @@ export default function DoctorEditProfileScreen() {
               </Text>
             </View>
 
+            {/* Hospital & Department Info */}
+            <View style={styles.formGroup}>
+              <Text style={styles.fieldLabel}>Assigned Hospital</Text>
+              <View style={styles.readOnlyField}>
+                <Ionicons name="business-outline" size={18} color="#0284C7" />
+                <Text style={styles.readOnlyText} numberOfLines={1}>
+                  {profile?.hospitalName || "Not assigned"}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.formGroup}>
+              <Text style={styles.fieldLabel}>Assigned Department</Text>
+              <View style={styles.readOnlyField}>
+                <Ionicons name="git-network-outline" size={18} color="#0284C7" />
+                <Text style={styles.readOnlyText} numberOfLines={1}>
+                  {profile?.departmentName || "Not assigned"}
+                </Text>
+              </View>
+            </View>
+
             {/* Form Fields */}
             <View style={styles.formGroup}>
               <CustomInput
                 label="Specialization *"
                 placeholder="e.g. Cardiology / General Medicine"
                 value={specialization}
-                onChangeText={setSpecialization}
+                onChangeText={(t) => {
+                  setSpecialization(t);
+                  if (formErrors.specialization) setFormErrors((prev) => ({ ...prev, specialization: "" }));
+                }}
+                error={formErrors.specialization}
                 maxLength={60}
                 darkTheme={true}
               />
@@ -358,7 +439,11 @@ export default function DoctorEditProfileScreen() {
                 label="Qualification *"
                 placeholder="e.g. MBBS, MD (Medicine)"
                 value={qualification}
-                onChangeText={setQualification}
+                onChangeText={(t) => {
+                  setQualification(t);
+                  if (formErrors.qualification) setFormErrors((prev) => ({ ...prev, qualification: "" }));
+                }}
+                error={formErrors.qualification}
                 maxLength={80}
                 darkTheme={true}
               />
@@ -369,7 +454,11 @@ export default function DoctorEditProfileScreen() {
                 label="Medical License Number *"
                 placeholder="e.g. MCI-2024-8991"
                 value={licenseNumber}
-                onChangeText={setLicenseNumber}
+                onChangeText={(t) => {
+                  setLicenseNumber(t);
+                  if (formErrors.licenseNumber) setFormErrors((prev) => ({ ...prev, licenseNumber: "" }));
+                }}
+                error={formErrors.licenseNumber}
                 maxLength={40}
                 darkTheme={true}
               />
@@ -400,6 +489,113 @@ export default function DoctorEditProfileScreen() {
               </View>
             </View>
 
+            {/* Hospital Affiliations & Active Duty Section */}
+            <View style={{ marginTop: 20, marginBottom: 12 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+                <Text style={{ fontSize: 15, fontWeight: "700", color: "#0F172A" }}>
+                  🏥 My Hospital Affiliations & Active Duty
+                </Text>
+                <TouchableOpacity
+                  onPress={() => setShowRequestAffiliationModal(true)}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 4,
+                    backgroundColor: "#E0F2FE",
+                    paddingHorizontal: 10,
+                    paddingVertical: 5,
+                    borderRadius: 8,
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="add-circle-outline" size={15} color="#0284C7" />
+                  <Text style={{ fontSize: 12, fontWeight: "700", color: "#0284C7" }}>
+                    Request Facility
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {affiliations.length === 0 ? (
+                <View style={{ backgroundColor: "#F8FAFC", borderRadius: 12, padding: 16, borderWidth: 1, borderColor: "#E2E8F0", alignItems: "center" }}>
+                  <Ionicons name="business-outline" size={24} color="#94A3B8" />
+                  <Text style={{ fontSize: 13, color: "#64748B", marginTop: 6, textAlign: "center" }}>
+                    No multi-hospital affiliations assigned yet. Your primary facility is {profile?.hospitalName || "assigned by Admin"}.
+                  </Text>
+                </View>
+              ) : (
+                affiliations.map((aff) => {
+                  const isCurrentActive = aff.activeDuty;
+                  const isSwitching = switchingAffiliationId === aff.id;
+
+                  return (
+                    <View
+                      key={aff.id}
+                      style={{
+                        backgroundColor: isCurrentActive ? "#F0FDF4" : "#FFFFFF",
+                        borderWidth: 1.5,
+                        borderColor: isCurrentActive ? "#86EFAC" : "#E2E8F0",
+                        borderRadius: 14,
+                        padding: 14,
+                        marginBottom: 10,
+                        shadowColor: "#000",
+                        shadowOpacity: 0.03,
+                        shadowRadius: 4,
+                        elevation: 1,
+                      }}
+                    >
+                      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
+                        <View style={{ flex: 1, paddingRight: 8 }}>
+                          <Text style={{ fontSize: 14, fontWeight: "700", color: "#0F172A" }}>
+                            {aff.hospitalName || "Hospital"}
+                          </Text>
+                          <Text style={{ fontSize: 12, color: "#64748B", marginTop: 2 }}>
+                            Dept: {aff.departmentName || "General"}
+                          </Text>
+                          {aff.hospitalCity ? (
+                            <Text style={{ fontSize: 11, color: "#94A3B8", marginTop: 1 }}>
+                              📍 {aff.hospitalCity}
+                            </Text>
+                          ) : null}
+                        </View>
+
+                        <View style={{ alignItems: "flex-end" }}>
+                          {isCurrentActive ? (
+                            <View style={{ flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#DCFCE7", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 }}>
+                              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#16A34A" }} />
+                              <Text style={{ fontSize: 11, fontWeight: "700", color: "#15803D" }}>ACTIVE ON DUTY</Text>
+                            </View>
+                          ) : (
+                            <TouchableOpacity
+                              onPress={() => handleSwitchActiveDuty(aff.hospitalId, aff.id)}
+                              disabled={isSwitching}
+                              style={{
+                                backgroundColor: "#0284C7",
+                                paddingHorizontal: 12,
+                                paddingVertical: 6,
+                                borderRadius: 8,
+                                flexDirection: "row",
+                                alignItems: "center",
+                                gap: 4,
+                              }}
+                            >
+                              {isSwitching ? (
+                                <ActivityIndicator size="small" color="#FFF" />
+                              ) : (
+                                <>
+                                  <Ionicons name="swap-horizontal" size={13} color="#FFF" />
+                                  <Text style={{ fontSize: 12, fontWeight: "600", color: "#FFF" }}>Set Active</Text>
+                                </>
+                              )}
+                            </TouchableOpacity>
+                          )}
+                        </View>
+                      </View>
+                    </View>
+                  );
+                })
+              )}
+            </View>
+
             {/* Action Buttons */}
             <View style={styles.buttonRow}>
               <TouchableOpacity onPress={handleGoBack} style={styles.cancelBtn} activeOpacity={0.8}>
@@ -426,6 +622,21 @@ export default function DoctorEditProfileScreen() {
           setRawSelectedImage(null);
         }}
         onCropComplete={handleCropComplete}
+      />
+
+      {/* Request Hospital & Department Access Modal */}
+      <RequestHospitalAccessModal
+        visible={showRequestAffiliationModal}
+        onClose={() => setShowRequestAffiliationModal(false)}
+        onSubmitted={() => {
+          fetchProfile();
+          if (profile?.id) {
+            DoctorService.getMyAffiliations(profile.id).then((affs) =>
+              setAffiliations(affs || [])
+            );
+          }
+        }}
+        currentHospitalId={profile?.hospitalId}
       />
 
       <Toast />
@@ -585,6 +796,19 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   infoBannerText: { flex: 1, fontSize: 12, color: "#0369A1", fontWeight: "500", lineHeight: 16 },
+  fieldLabel: { fontSize: 13, fontWeight: "700", color: "#334155", marginBottom: 6 },
+  readOnlyField: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: "#F8FAFC",
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+  },
+  readOnlyText: { fontSize: 14, color: "#0F172A", fontWeight: "600", flex: 1 },
   formGroup: { marginBottom: 18 },
   rowTwo: { flexDirection: "row", gap: 12, marginBottom: 18 },
 

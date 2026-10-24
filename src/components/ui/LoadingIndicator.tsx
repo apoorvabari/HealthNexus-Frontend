@@ -170,8 +170,12 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
     borderColor: "#E2E8F0",
-    boxShadow: "0px 6px 20px rgba(15, 23, 42, 0.08)",
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
     elevation: 4,
+    ...(Platform.OS === "web" ? ({ boxShadow: "0px 6px 20px rgba(15, 23, 42, 0.08)" } as any) : {}),
     minWidth: 200,
   },
   spinnerContainer: {

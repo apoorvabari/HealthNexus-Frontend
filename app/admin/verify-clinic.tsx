@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import VerifyClinicScreen from "../../src/components/admin/VerifyClinicScreen";
 import { getHospitalById, HospitalResponse } from "../../src/services/HospitalService";
+import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
 
 export default function VerifyClinicRoute() {
   const router = useRouter();
@@ -34,9 +35,12 @@ export default function VerifyClinicRoute() {
 
   if (loading) {
     return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "#F1F5F9" }}>
-        <ActivityIndicator size="large" color="#0284C7" />
-      </View>
+      <LoadingIndicator
+        message="Verifying Clinic Information..."
+        color="#4F46E5"
+        fullScreen
+        variant="all"
+      />
     );
   }
 

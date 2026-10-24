@@ -18,19 +18,13 @@ export interface CustomTimePickerProps {
 function ClockFace({ hour12, minute }: { hour12: number; minute: number }) {
   const size = 180;
   const center = size / 2;
-  const hourAngle = ((hour12 % 12) + minute / 60) * 30 - 90;
-  const minuteAngle = minute * 6 - 90;
 
-  const hourRad = (hourAngle * Math.PI) / 180;
-  const minRad = (minuteAngle * Math.PI) / 180;
+  // Rotation angles: 0 deg points up to 12 o'clock
+  const minuteAngle = (minute % 60) * 6; // 360 / 60 = 6 deg per minute
+  const hourAngle = ((hour12 % 12) * 30) + (minute * 0.5); // 360 / 12 = 30 deg per hour + 0.5 deg per minute
 
-  const hourLen = 38;
-  const minLen = 55;
-
-  const hourX = center + hourLen * Math.cos(hourRad);
-  const hourY = center + hourLen * Math.sin(hourRad);
-  const minX = center + minLen * Math.cos(minRad);
-  const minY = center + minLen * Math.sin(minRad);
+  const hourLen = 42;
+  const minLen = 58;
 
   // Hour markers
   const markers = [];
@@ -40,22 +34,6 @@ function ClockFace({ hour12, minute }: { hour12: number; minute: number }) {
     const x = center + r * Math.cos(angle);
     const y = center + r * Math.sin(angle);
     markers.push({ num: i, x, y });
-  }
-
-  // Tick marks
-  const ticks = [];
-  for (let i = 0; i < 60; i++) {
-    const angle = (i * 6 - 90) * (Math.PI / 180);
-    const isHourTick = i % 5 === 0;
-    const outerR = 78;
-    const innerR = isHourTick ? 72 : 74;
-    ticks.push({
-      x1: center + innerR * Math.cos(angle),
-      y1: center + innerR * Math.sin(angle),
-      x2: center + outerR * Math.cos(angle),
-      y2: center + outerR * Math.sin(angle),
-      isHour: isHourTick,
-    });
   }
 
   return (
@@ -73,12 +51,12 @@ function ClockFace({ hour12, minute }: { hour12: number; minute: number }) {
                 clockStyles.hourNumber,
                 {
                   position: "absolute",
-                  left: m.x - 8,
-                  top: m.y - 8,
-                  width: 16,
-                  height: 16,
+                  left: m.x - 10,
+                  top: m.y - 10,
+                  width: 20,
+                  height: 20,
                   textAlign: "center",
-                  lineHeight: 16,
+                  lineHeight: 20,
                 },
               ]}
             >
@@ -86,38 +64,44 @@ function ClockFace({ hour12, minute }: { hour12: number; minute: number }) {
             </Text>
           ))}
 
-          {/* Center dot */}
-          <View style={[clockStyles.centerDot, { left: center - 5, top: center - 5 }]} />
-
-          {/* Hour hand */}
+          {/* Hour hand: centered at (center, center) pointing up, pivoting around bottom */}
           <View
             style={[
               clockStyles.hourHand,
               {
-                left: center,
-                top: center,
-                width: hourLen,
-                height: 3.5,
-                transformOrigin: "0% 50%",
-                transform: [{ rotate: `${hourAngle + 90}deg` }],
-              } as any,
+                left: center - 2,
+                top: center - hourLen,
+                width: 4,
+                height: hourLen,
+                transform: [
+                  { translateY: hourLen / 2 },
+                  { rotate: `${hourAngle}deg` },
+                  { translateY: -hourLen / 2 },
+                ],
+              },
             ]}
           />
 
-          {/* Minute hand */}
+          {/* Minute hand: centered at (center, center) pointing up, pivoting around bottom */}
           <View
             style={[
               clockStyles.minuteHand,
               {
-                left: center,
-                top: center,
-                width: minLen,
-                height: 2.5,
-                transformOrigin: "0% 50%",
-                transform: [{ rotate: `${minuteAngle + 90}deg` }],
-              } as any,
+                left: center - 1.5,
+                top: center - minLen,
+                width: 3,
+                height: minLen,
+                transform: [
+                  { translateY: minLen / 2 },
+                  { rotate: `${minuteAngle}deg` },
+                  { translateY: -minLen / 2 },
+                ],
+              },
             ]}
           />
+
+          {/* Center cap dot */}
+          <View style={[clockStyles.centerDot, { left: center - 6, top: center - 6 }]} />
         </View>
       </View>
     </View>

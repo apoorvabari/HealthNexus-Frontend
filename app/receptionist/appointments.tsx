@@ -1,14 +1,13 @@
 import React, { useState, useEffect } from "react";
 import {
-  SafeAreaView,
   View,
   Text,
   StyleSheet,
   FlatList,
   TouchableOpacity,
-  ActivityIndicator,
   RefreshControl,
 } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
@@ -16,9 +15,13 @@ import {
   getAppointmentsByReceptionist,
   AppointmentResponse,
 } from "../../src/services/AppointmentService";
+import { AppointmentCardSkeleton } from "../../src/components/ui/Skeleton";
+import EmptyState from "../../src/components/ui/EmptyState";
+import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
 
 export default function ReceptionistAppointmentsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [appointments, setAppointments] = useState<AppointmentResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -70,10 +73,18 @@ export default function ReceptionistAppointmentsScreen() {
     }
   };
 
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/receptionist/home");
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+        <TouchableOpacity style={styles.backBtn} onPress={handleBack}>
           <Ionicons name="arrow-back" size={24} color="#0F172A" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Receptionist Appointments</Text>
@@ -98,10 +109,11 @@ export default function ReceptionistAppointmentsScreen() {
       </View>
 
       {loading ? (
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" color="#0284C7" />
-          <Text style={styles.loadingText}>Loading appointments...</Text>
-        </View>
+        <LoadingIndicator
+          message="Loading Receptionist Appointments..."
+          color="#0284C7"
+          variant="all"
+        />
       ) : (
         <FlatList
           data={filteredAppointments}
@@ -109,10 +121,11 @@ export default function ReceptionistAppointmentsScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Ionicons name="calendar-outline" size={48} color="#94A3B8" />
-              <Text style={styles.emptyText}>No appointments found.</Text>
-            </View>
+            <EmptyState
+              icon="calendar-outline"
+              title="No Appointments Found"
+              description={filter !== "ALL" ? `No appointments matching "${filter}" status.` : "No patient appointments have been scheduled yet."}
+            />
           }
           renderItem={({ item }) => {
             const currentStatus = item.appointmentStatus || item.status;
@@ -144,12 +157,43 @@ export default function ReceptionistAppointmentsScreen() {
                       {item.remarks || item.reasonForVisit}
                     </Text>
                   ) : null}
+
+                  {currentStatus === "SCHEDULED" && (
+                    <TouchableOpacity
+                      style={styles.checkInActionBtn}
+                      onPress={() => router.push({ pathname: "/receptionist/check-in", params: { appointmentId: item.id } })}
+                    >
+                      <Ionicons name="checkmark-circle-outline" size={16} color="#FFFFFF" />
+                      <Text style={styles.checkInActionText}>Check In Patient</Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               </View>
             );
           }}
         />
       )}
+
+      {/* Fixed Bottom Navigation Bar matching Home and Patients */}
+      <View style={[styles.bottomNav, { paddingBottom: Math.max(insets.bottom, 4), height: 60 + Math.max(insets.bottom, 0) }]}>
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/home' as any)} activeOpacity={0.8}>
+          <Ionicons name="home-outline" size={22} color="#64748B" />
+          <Text style={styles.navText}>Home</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/appointments' as any)} activeOpacity={0.8}>
+          <Ionicons name="calendar" size={22} color="#7C3AED" />
+          <Text style={[styles.navText, styles.activeNavText]}>Appointments</Text>
+          <View style={styles.activeTabIndicator} />
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/patients' as any)} activeOpacity={0.8}>
+          <Ionicons name="people-outline" size={22} color="#64748B" />
+          <Text style={styles.navText}>Patients</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/more' as any)} activeOpacity={0.8}>
+          <Ionicons name="menu" size={22} color="#64748B" />
+          <Text style={styles.navText}>More</Text>
+        </TouchableOpacity>
+      </View>
     </SafeAreaView>
   );
 }
@@ -187,7 +231,7 @@ const styles = StyleSheet.create({
   filterChipTextActive: { color: "#FFFFFF" },
   centered: { flex: 1, justifyContent: "center", alignItems: "center" },
   loadingText: { marginTop: 12, fontSize: 14, color: "#64748B" },
-  listContent: { padding: 16, gap: 12 },
+  listContent: { padding: 16, paddingBottom: 90, gap: 12 },
   emptyContainer: { alignItems: "center", justifyContent: "center", paddingTop: 60 },
   emptyText: { marginTop: 12, fontSize: 14, color: "#64748B" },
   card: {
@@ -215,4 +259,45 @@ const styles = StyleSheet.create({
   cardBody: { gap: 4 },
   infoText: { fontSize: 14, color: "#334155" },
   infoLabel: { fontWeight: "600", color: "#64748B" },
+  checkInActionBtn: {
+    marginTop: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#7C3AED",
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    gap: 6,
+    alignSelf: "flex-start",
+  },
+  checkInActionText: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  bottomNav: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    marginHorizontal: 16,
+    marginBottom: "4%",
+    borderRadius: 32,
+    borderWidth: 1,
+    borderColor: "rgba(226, 232, 240, 0.7)",
+    backgroundColor: "#FFFFFF",
+    flexDirection: "row",
+    justifyContent: "space-around",
+    alignItems: "center",
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 10,
+  },
+  navItem: { alignItems: "center", justifyContent: "center", flex: 1, paddingVertical: 4 },
+  navText: { fontSize: 11, color: "#64748B", marginTop: 2, fontWeight: "600" },
+  activeNavText: { color: "#7C3AED", fontWeight: "800" },
+  activeTabIndicator: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: "#7C3AED", marginTop: 2 },
 });

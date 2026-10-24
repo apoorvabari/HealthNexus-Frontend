@@ -1,6 +1,6 @@
+import React, { useEffect, useMemo, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { Picker } from "@react-native-picker/picker";
-import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import Toast from "react-native-toast-message";
 import { createHospital, deleteHospital, getAllHospitals, HospitalResponse, updateHospital } from "../../services/HospitalService";
+import { getDepartmentsByHospital, DepartmentResponse } from "../../services/DepartmentService";
 import PrimaryButton from "../buttons/PrimaryButton";
 import CustomInput from "../inputs/CustomInput";
 import CustomSelect from "../inputs/CustomSelect";
@@ -22,8 +23,79 @@ import { AdminTheme, getStatusStyle } from "../../constants/adminTheme";
 import PaginationControls from "../ui/PaginationControls";
 import SearchBar from "../ui/SearchBar";
 import VerifyClinicScreen from "./VerifyClinicScreen";
+import LoadingIndicator from "../ui/LoadingIndicator";
 
 const PAGE_SIZE = 3;
+
+/* ── Departments Dropdown inside each hospital card ── */
+function HospitalDepartmentsDropdown({ hospitalId }: { hospitalId: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const [departments, setDepartments] = useState<DepartmentResponse[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [fetched, setFetched] = useState(false);
+
+  const toggle = async () => {
+    const willExpand = !expanded;
+    setExpanded(willExpand);
+
+    if (willExpand && !fetched) {
+      try {
+        setLoading(true);
+        const deps = await getDepartmentsByHospital(hospitalId);
+        setDepartments(deps);
+        setFetched(true);
+      } catch {
+        setDepartments([]);
+      } finally {
+        setLoading(false);
+      }
+    }
+  };
+
+  return (
+    <View style={styles.deptDropdownContainer}>
+      <TouchableOpacity
+        onPress={toggle}
+        style={styles.deptDropdownHeader}
+        activeOpacity={0.7}
+      >
+        <View style={styles.deptDropdownLabel}>
+          <Ionicons name="medical-outline" size={14} color="#6366F1" />
+          <Text style={styles.deptDropdownLabelText}>Departments</Text>
+          {fetched && (
+            <View style={styles.deptCountBadge}>
+              <Text style={styles.deptCountText}>{departments.length}</Text>
+            </View>
+          )}
+        </View>
+        <Ionicons
+          name={expanded ? "chevron-up" : "chevron-down"}
+          size={16}
+          color={AdminTheme.textSecondary}
+        />
+      </TouchableOpacity>
+
+      {expanded && (
+        <View style={styles.deptListContainer}>
+          {loading ? (
+            <View style={styles.deptLoadingContainer}>
+              <ActivityIndicator size="small" color="#6366F1" />
+            </View>
+          ) : departments.length === 0 ? (
+            <Text style={styles.deptEmptyText}>No departments added yet</Text>
+          ) : (
+            departments.map((d) => (
+              <View key={d.id} style={styles.deptChip}>
+                <Ionicons name="ellipse" size={6} color="#6366F1" />
+                <Text style={styles.deptChipText}>{d.departmentName}</Text>
+              </View>
+            ))
+          )}
+        </View>
+      )}
+    </View>
+  );
+}
 
 interface AnimatedHospitalCardProps {
   hospital: HospitalResponse;
@@ -31,7 +103,7 @@ interface AnimatedHospitalCardProps {
   direction: "next" | "prev";
   onVerify: (h: HospitalResponse) => void;
   onEdit: (h: HospitalResponse) => void;
-  onDelete: (id: string) => void;
+  onDelete: (id: string, name: string) => void;
 }
 
 function AnimatedHospitalCard({
@@ -87,7 +159,7 @@ function AnimatedHospitalCard({
     >
       {/* Subsection 1: Hospital Header info */}
       <View style={styles.horizontalCardContent}>
-        <Text style={styles.tableRowTitle} numberOfLines={1}>
+        <Text style={[styles.tableRowTitle, { flex: 1 }]} numberOfLines={1}>
           {hospital.hospitalName}
         </Text>
         <Text style={styles.tableRowSubtitle} numberOfLines={1}>
@@ -103,12 +175,17 @@ function AnimatedHospitalCard({
         <View style={[styles.statusBadgeDot, { backgroundColor: statusStyle.bg }]}>
           <View style={[styles.statusDot, { backgroundColor: statusStyle.text }]} />
           <Text style={[styles.statusBadgeText, { color: statusStyle.text }]}>
-            {hospital.verificationStatus || "PENDING"}
+            {hospital.verificationStatus === "APPROVED" || hospital.status === "ACTIVE"
+              ? "ACTIVE"
+              : hospital.verificationStatus || "PENDING"}
           </Text>
         </View>
       </View>
 
-      {/* Subsection 3: Actions */}
+      {/* Subsection 3: Departments Dropdown */}
+      <HospitalDepartmentsDropdown hospitalId={hospital.id} />
+
+      {/* Subsection 4: Actions */}
       <View style={styles.horizontalCardActions}>
         <TouchableOpacity
           onPress={() => onVerify(hospital)}
@@ -127,7 +204,7 @@ function AnimatedHospitalCard({
           <Text style={{ color: AdminTheme.info, fontSize: 13, fontWeight: "600" }}>Edit</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          onPress={() => onDelete(hospital.id)}
+          onPress={() => onDelete(hospital.id, hospital.hospitalName || "Hospital")}
           style={styles.cardActionBtn}
           activeOpacity={0.7}
         >
@@ -139,13 +216,24 @@ function AnimatedHospitalCard({
   );
 }
 
-export default function HospitalsTab() {
+interface HospitalsTabProps {
+  selectedHospitalId?: string;
+  onHospitalChange?: (hospitalId: string) => void | Promise<void>;
+  onHospitalListMutated?: () => void | Promise<void>;
+}
+
+export default function HospitalsTab({
+  selectedHospitalId,
+  onHospitalChange,
+  onHospitalListMutated,
+}: HospitalsTabProps = {}) {
   const [allHospitals, setAllHospitals] = useState<HospitalResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFilter, setSelectedFilter] = useState<"PENDING" | "ACTIVE" | "REJECTED" | null>(null);
+  const [selectedHospitalFilter, setSelectedHospitalFilter] = useState<string>("");
   const [page, setPage] = useState(0);
   const [slideDirection, setSlideDirection] = useState<"next" | "prev">("next");
 
@@ -300,8 +388,8 @@ export default function HospitalsTab() {
       ).length,
       active: allHospitals.filter(
         (h) =>
-          (h.status || "").toUpperCase() === "ACTIVE" &&
-          (h.verificationStatus || "").toUpperCase() === "APPROVED"
+          (h.verificationStatus || "").toUpperCase() === "APPROVED" ||
+          (h.status || "").toUpperCase() === "ACTIVE"
       ).length,
       rejected: allHospitals.filter(
         (h) => (h.verificationStatus || "").toUpperCase() === "REJECTED"
@@ -309,28 +397,34 @@ export default function HospitalsTab() {
     };
   }, [allHospitals]);
 
-  // Filtered by selected tab
+  // Filtered by selected tab and dropdown filter
   const filteredHospitals = useMemo(() => {
-    if (!selectedFilter) return allHospitals;
+    let list = allHospitals;
+
+    if (selectedHospitalFilter) {
+      list = list.filter((h) => h.id === selectedHospitalFilter);
+    }
+
+    if (!selectedFilter) return list;
     if (selectedFilter === "PENDING") {
-      return allHospitals.filter(
+      return list.filter(
         (h) => (h.verificationStatus || "PENDING").toUpperCase() === "PENDING"
       );
     }
     if (selectedFilter === "ACTIVE") {
-      return allHospitals.filter(
+      return list.filter(
         (h) =>
           (h.verificationStatus || "").toUpperCase() === "APPROVED" ||
           (h.status || "").toUpperCase() === "ACTIVE"
       );
     }
     if (selectedFilter === "REJECTED") {
-      return allHospitals.filter(
+      return list.filter(
         (h) => (h.verificationStatus || "").toUpperCase() === "REJECTED"
       );
     }
-    return allHospitals;
-  }, [allHospitals, selectedFilter]);
+    return list;
+  }, [allHospitals, selectedHospitalFilter, selectedFilter]);
 
   const totalPages = Math.ceil(filteredHospitals.length / PAGE_SIZE) || 0;
   const totalElements = filteredHospitals.length;
@@ -345,6 +439,25 @@ export default function HospitalsTab() {
     setPage(0);
     setSelectedFilter((prev) => (prev === filter ? null : filter));
   };
+
+  const handleHospitalFilterChange = (val: string) => {
+    setSlideDirection("next");
+    setPage(0);
+    setSelectedHospitalFilter(val);
+  };
+
+  const hospitalFilterOptions = useMemo(() => {
+    const options: { label: string; value: string }[] = [
+      { label: "All Hospitals", value: "" },
+    ];
+    allHospitals.forEach((h) => {
+      options.push({
+        label: h.hospitalName || "Hospital",
+        value: h.id,
+      });
+    });
+    return options;
+  }, [allHospitals]);
 
   const handlePageChange = (newPage: number) => {
     if (newPage === page) return;
@@ -424,7 +537,10 @@ export default function HospitalsTab() {
       }
       blurActiveFocus();
       setShowManageModal(false);
-      fetchHospitals(searchQuery);
+      await fetchHospitals(searchQuery);
+      if (onHospitalListMutated) {
+        await onHospitalListMutated();
+      }
     } catch (err: any) {
       const backendErrors = err?.response?.data?.errors;
       if (backendErrors && typeof backendErrors === "object") {
@@ -454,145 +570,180 @@ export default function HospitalsTab() {
     }
   };
 
-  const handleDelete = async (id: string) => {
+  // Delete State
+  const [deletingHospitalId, setDeletingHospitalId] = useState<string | null>(null);
+  const [deletingHospitalName, setDeletingHospitalName] = useState("");
+  const [deleteLoading, setDeleteLoading] = useState(false);
+
+  const confirmDelete = (id: string, name: string) => {
+    setDeletingHospitalId(id);
+    setDeletingHospitalName(name);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingHospitalId) return;
     try {
-      await deleteHospital(id);
-      Toast.show({ type: "success", text1: "Hospital Deleted" });
-      fetchHospitals(searchQuery);
+      setDeleteLoading(true);
+      await deleteHospital(deletingHospitalId);
+      Toast.show({ type: "success", text1: "Hospital Deactivated", text2: `${deletingHospitalName} has been deactivated.` });
+      setDeletingHospitalId(null);
+      setDeletingHospitalName("");
+      await fetchHospitals(searchQuery);
+      if (onHospitalListMutated) {
+        await onHospitalListMutated();
+      }
     } catch (err: any) {
       Toast.show({
-        type: "error", text1: "Delete Failed", text2: err?.response?.data?.message || err?.message || "Unable to delete hospital",
+        type: "error",
+        text1: "Delete Failed",
+        text2: err?.response?.data?.message || err?.message || "Unable to deactivate hospital",
       });
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
-
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Manage Hospitals</Text>
-        <TouchableOpacity onPress={openAdd} style={styles.addBtn}>
-          <Text style={styles.addBtnText}>Add Hospital</Text>
-          <Ionicons name="add" size={16} color="#fff" />
-        </TouchableOpacity>
+    <View style={styles.container}>
+      {/* Pinned / Frozen Controls Section */}
+      <View style={styles.frozenHeaderSection}>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Manage Hospitals</Text>
+          <TouchableOpacity onPress={openAdd} style={styles.addBtn}>
+            <Text style={styles.addBtnText}>Add Hospital</Text>
+            <Ionicons name="add" size={16} color="#fff" />
+          </TouchableOpacity>
+        </View>
+
+        <SearchBar
+          value={searchQuery}
+          onChangeText={(text) => {
+            setSearchQuery(text);
+            setPage(0);
+          }}
+          placeholder="Search hospitals by name, city, or state..."
+        />
+
+        {/* 3 Status Filters */}
+        <View style={styles.filterRow}>
+          <TouchableOpacity
+            style={[
+              styles.filterChip,
+              selectedFilter === "PENDING" && styles.filterChipPendingActive,
+            ]}
+            onPress={() => handleFilterSelect("PENDING")}
+            activeOpacity={0.7}
+          >
+            <View style={[styles.filterDot, { backgroundColor: "#F59E0B" }]} />
+            <Text
+              style={[
+                styles.filterChipText,
+                selectedFilter === "PENDING" && styles.filterChipTextPendingActive,
+              ]}
+            >
+              Pending
+            </Text>
+            <View
+              style={[
+                styles.filterCountBadge,
+                selectedFilter === "PENDING" && styles.filterCountBadgePending,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.filterCountText,
+                  selectedFilter === "PENDING" && styles.filterCountTextPending,
+                ]}
+              >
+                {counts.pending}
+              </Text>
+            </View>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.filterChip,
+              selectedFilter === "ACTIVE" && styles.filterChipActiveActive,
+            ]}
+            onPress={() => handleFilterSelect("ACTIVE")}
+            activeOpacity={0.7}
+          >
+            <View style={[styles.filterDot, { backgroundColor: "#10B981" }]} />
+            <Text
+              style={[
+                styles.filterChipText,
+                selectedFilter === "ACTIVE" && styles.filterChipTextActiveActive,
+              ]}
+            >
+              Active
+            </Text>
+            <View
+              style={[
+                styles.filterCountBadge,
+                selectedFilter === "ACTIVE" && styles.filterCountBadgeActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.filterCountText,
+                  selectedFilter === "ACTIVE" && styles.filterCountTextActive,
+                ]}
+              >
+                {counts.active}
+              </Text>
+            </View>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.filterChip,
+              selectedFilter === "REJECTED" && styles.filterChipRejectedActive,
+            ]}
+            onPress={() => handleFilterSelect("REJECTED")}
+            activeOpacity={0.7}
+          >
+            <View style={[styles.filterDot, { backgroundColor: "#EF4444" }]} />
+            <Text
+              style={[
+                styles.filterChipText,
+                selectedFilter === "REJECTED" && styles.filterChipTextRejectedActive,
+              ]}
+            >
+              Rejected
+            </Text>
+            <View
+              style={[
+                styles.filterCountBadge,
+                selectedFilter === "REJECTED" && styles.filterCountBadgeRejected,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.filterCountText,
+                  selectedFilter === "REJECTED" && styles.filterCountTextRejected,
+                ]}
+              >
+                {counts.rejected}
+              </Text>
+            </View>
+          </TouchableOpacity>
+        </View>
       </View>
 
-      <SearchBar
-        value={searchQuery}
-        onChangeText={(text) => {
-          setSearchQuery(text);
-          setPage(0);
-        }}
-        placeholder="Search hospitals by name, city, or state..."
-      />
+      {/* Scrollable Hospitals List */}
+      <ScrollView
+        style={styles.scrollList}
+        contentContainerStyle={{ paddingBottom: 120 }}
+        showsVerticalScrollIndicator={false}
+      >
 
-      {/* 3 Status Filters */}
-      <View style={styles.filterRow}>
-        <TouchableOpacity
-          style={[
-            styles.filterChip,
-            selectedFilter === "PENDING" && styles.filterChipPendingActive,
-          ]}
-          onPress={() => handleFilterSelect("PENDING")}
-          activeOpacity={0.7}
-        >
-          <View style={[styles.filterDot, { backgroundColor: "#F59E0B" }]} />
-          <Text
-            style={[
-              styles.filterChipText,
-              selectedFilter === "PENDING" && styles.filterChipTextPendingActive,
-            ]}
-          >
-            Pending
-          </Text>
-          <View
-            style={[
-              styles.filterCountBadge,
-              selectedFilter === "PENDING" && styles.filterCountBadgePending,
-            ]}
-          >
-            <Text
-              style={[
-                styles.filterCountText,
-                selectedFilter === "PENDING" && styles.filterCountTextPending,
-              ]}
-            >
-              {counts.pending}
-            </Text>
-          </View>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[
-            styles.filterChip,
-            selectedFilter === "ACTIVE" && styles.filterChipActiveActive,
-          ]}
-          onPress={() => handleFilterSelect("ACTIVE")}
-          activeOpacity={0.7}
-        >
-          <View style={[styles.filterDot, { backgroundColor: "#10B981" }]} />
-          <Text
-            style={[
-              styles.filterChipText,
-              selectedFilter === "ACTIVE" && styles.filterChipTextActiveActive,
-            ]}
-          >
-            Active
-          </Text>
-          <View
-            style={[
-              styles.filterCountBadge,
-              selectedFilter === "ACTIVE" && styles.filterCountBadgeActive,
-            ]}
-          >
-            <Text
-              style={[
-                styles.filterCountText,
-                selectedFilter === "ACTIVE" && styles.filterCountTextActive,
-              ]}
-            >
-              {counts.active}
-            </Text>
-          </View>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[
-            styles.filterChip,
-            selectedFilter === "REJECTED" && styles.filterChipRejectedActive,
-          ]}
-          onPress={() => handleFilterSelect("REJECTED")}
-          activeOpacity={0.7}
-        >
-          <View style={[styles.filterDot, { backgroundColor: "#EF4444" }]} />
-          <Text
-            style={[
-              styles.filterChipText,
-              selectedFilter === "REJECTED" && styles.filterChipTextRejectedActive,
-            ]}
-          >
-            Rejected
-          </Text>
-          <View
-            style={[
-              styles.filterCountBadge,
-              selectedFilter === "REJECTED" && styles.filterCountBadgeRejected,
-            ]}
-          >
-            <Text
-              style={[
-                styles.filterCountText,
-                selectedFilter === "REJECTED" && styles.filterCountTextRejected,
-              ]}
-            >
-              {counts.rejected}
-            </Text>
-          </View>
-        </TouchableOpacity>
-      </View>
 
       {loading && allHospitals.length === 0 ? (
-        <View style={styles.center}><ActivityIndicator size="large" color={AdminTheme.primary} /></View>
+        <LoadingIndicator
+          message="Loading Hospitals & Facilities..."
+          color={AdminTheme.primary}
+          variant="all"
+        />
       ) : error ? (
         <View style={styles.center}>
           <Text style={{ color: AdminTheme.danger, marginBottom: 12 }}>Failed to load hospitals</Text>
@@ -617,7 +768,7 @@ export default function HospitalsTab() {
                 direction={slideDirection}
                 onVerify={openVerify}
                 onEdit={openEdit}
-                onDelete={handleDelete}
+                onDelete={confirmDelete}
               />
             ))}
           </View>
@@ -821,13 +972,79 @@ export default function HospitalsTab() {
           </View>
         </View>
       </Modal>
-    )}
-  </ScrollView>
-);
+      )}
+
+      {/* DELETE CONFIRMATION MODAL */}
+      {Boolean(deletingHospitalId) && (
+        <Modal
+          visible={Boolean(deletingHospitalId)}
+          transparent={true}
+          animationType="fade"
+          onRequestClose={() => setDeletingHospitalId(null)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={[styles.modalContainer, { maxWidth: 400 }]}>
+              <View style={{ alignItems: "center", marginBottom: 16 }}>
+                <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: "#FEE2E2", alignItems: "center", justifyContent: "center", marginBottom: 12 }}>
+                  <Ionicons name="warning-outline" size={26} color="#DC2626" />
+                </View>
+                <Text style={[styles.modalTitle, { textAlign: "center" }]}>Deactivate Hospital?</Text>
+                <Text style={{ fontSize: 14, color: "#64748B", textAlign: "center", marginTop: 8, lineHeight: 20 }}>
+                  Are you sure you want to deactivate <Text style={{ fontWeight: "700", color: "#0F172A" }}>{deletingHospitalName}</Text>?
+                  This hospital will be marked as inactive and will no longer appear for patient appointments.
+                </Text>
+              </View>
+
+              <View style={styles.modalActionRow}>
+                <TouchableOpacity
+                  onPress={() => setDeletingHospitalId(null)}
+                  style={styles.modalCancelBtn}
+                  disabled={deleteLoading}
+                >
+                  <Text style={styles.modalCancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={handleConfirmDelete}
+                  disabled={deleteLoading}
+                  style={{
+                    backgroundColor: "#DC2626",
+                    paddingHorizontal: 20,
+                    paddingVertical: 12,
+                    borderRadius: 10,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                  }}
+                >
+                  {deleteLoading ? (
+                    <ActivityIndicator size="small" color="#fff" />
+                  ) : (
+                    <>
+                      <Ionicons name="trash-outline" size={16} color="#fff" />
+                      <Text style={{ color: "#fff", fontWeight: "700", fontSize: 14 }}>Deactivate</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+      )}
+      </ScrollView>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, paddingHorizontal: 16 },
+  frozenHeaderSection: {
+    backgroundColor: "#F8FAFC",
+    paddingTop: 4,
+    zIndex: 10,
+  },
+  scrollList: {
+    flex: 1,
+  },
   center: { flex: 1, justifyContent: "center", alignItems: "center", minHeight: 200 },
   sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 15 },
   sectionTitle: { fontSize: 18, fontWeight: "bold", color: "#334155" },
@@ -1014,5 +1231,70 @@ const styles = StyleSheet.create({
     color: AdminTheme.textSecondary,
     marginBottom: 5,
   },
-
+  deptDropdownContainer: {
+    marginTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: AdminTheme.border,
+    paddingTop: 8,
+  },
+  deptDropdownHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 4,
+    paddingHorizontal: 2,
+  },
+  deptDropdownLabel: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  deptDropdownLabelText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: AdminTheme.textSecondary,
+  },
+  deptCountBadge: {
+    backgroundColor: "rgba(99, 102, 241, 0.1)",
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 10,
+    marginLeft: 4,
+  },
+  deptCountText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: "#6366F1",
+  },
+  deptListContainer: {
+    marginTop: 6,
+    gap: 4,
+  },
+  deptChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "rgba(99, 102, 241, 0.06)",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: "rgba(99, 102, 241, 0.12)",
+  },
+  deptChipText: {
+    fontSize: 12,
+    fontWeight: "500",
+    color: AdminTheme.textPrimary,
+  },
+  deptEmptyText: {
+    fontSize: 12,
+    color: AdminTheme.textSecondary,
+    fontStyle: "italic",
+    paddingVertical: 4,
+    paddingHorizontal: 2,
+  },
+  deptLoadingContainer: {
+    paddingVertical: 8,
+    alignItems: "center",
+  },
 });

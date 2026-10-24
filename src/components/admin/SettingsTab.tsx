@@ -14,7 +14,9 @@ import { AdminTheme } from "../../constants/adminTheme";
 import { AuditLogResponse, getAllSystemSettings, getAuditLogs, updateSystemSetting } from "../../services/AdminService";
 import PaginationControls from "../ui/PaginationControls";
 import SearchBar from "../ui/SearchBar";
+import LoadingIndicator from "../ui/LoadingIndicator";
 import {
+  AdminProfileForm,
   GeneralSettingsForm,
   UserAccountSettingsForm,
   RolePermissionSettingsForm,
@@ -35,6 +37,7 @@ import {
 } from "./settings/SettingsForms";
 
 const SETTING_CATEGORIES = [
+  { id: "ADMIN_PROFILE", label: "Admin Profile & Picture", icon: "person-circle-outline", desc: "Manage admin profile avatar & account details" },
   { id: "GENERAL_SETTINGS", label: "General Settings", icon: "settings-outline", desc: "General app settings and system defaults" },
   { id: "USER_ACCOUNT_SETTINGS", label: "User & Account", icon: "person-outline", desc: "Account creation & user management rules" },
   { id: "ROLE_SETTINGS", label: "Roles & Permissions", icon: "shield-checkmark-outline", desc: "Role matrices and access controls" },
@@ -55,9 +58,14 @@ const SETTING_CATEGORIES = [
   { id: "AUDIT_LOGS_VIEW", label: "View Audit Logs", icon: "list-outline", desc: "System audit trial records" },
 ];
 
-export default function SettingsTab() {
+interface SettingsTabProps {
+  sessionUser?: any;
+  onSessionUpdate?: (user: any) => void;
+}
+
+export default function SettingsTab({ sessionUser, onSessionUpdate }: SettingsTabProps) {
   
-  const [activeTab, setActiveTab] = useState("GENERAL_SETTINGS");
+  const [activeTab, setActiveTab] = useState("ADMIN_PROFILE");
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   
   const [settingsDict, setSettingsDict] = useState<Record<string, any>>({});
@@ -150,14 +158,16 @@ export default function SettingsTab() {
   const renderActiveForm = () => {
     if (loadingSettings) {
       return (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color={AdminTheme.primary} />
-          <Text style={{ marginTop: 10, color: AdminTheme.textSecondary }}>Loading configuration...</Text>
-        </View>
+        <LoadingIndicator
+          message="Loading system configuration..."
+          color={AdminTheme.primary}
+          variant="all"
+        />
       );
     }
 
     switch (activeTab) {
+      case "ADMIN_PROFILE": return <AdminProfileForm sessionUser={sessionUser} onSessionUpdate={onSessionUpdate} />;
       case "GENERAL_SETTINGS": return <GeneralSettingsForm data={settingsDict["GENERAL_SETTINGS"]} onSave={handleSaveSetting} saving={saving} />;
       case "USER_ACCOUNT_SETTINGS": return <UserAccountSettingsForm data={settingsDict["USER_ACCOUNT_SETTINGS"]} onSave={handleSaveSetting} saving={saving} />;
       case "ROLE_SETTINGS": return <RolePermissionSettingsForm data={settingsDict["ROLE_SETTINGS"]} onSave={handleSaveSetting} saving={saving} />;
@@ -195,9 +205,11 @@ export default function SettingsTab() {
       />
 
       {loadingLogs ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color={AdminTheme.primary} />
-        </View>
+        <LoadingIndicator
+          message="Loading system audit logs..."
+          color={AdminTheme.primary}
+          variant="all"
+        />
       ) : logs.length === 0 ? (
         <View style={styles.emptyState}>
           <Text style={styles.emptyStateText}>No audit logs found.</Text>
@@ -286,7 +298,9 @@ export default function SettingsTab() {
 
           <View style={styles.activePill}>
             <Ionicons name={activeCategory.icon as any} size={16} color={AdminTheme.primary} />
-            <Text style={styles.activePillText}>{activeCategory.label}</Text>
+            <Text style={styles.activePillText} numberOfLines={1} ellipsizeMode="tail">
+              {activeCategory.label}
+            </Text>
           </View>
         </View>
       </View>
@@ -353,39 +367,44 @@ const styles = StyleSheet.create({
   topLeftControls: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    flexWrap: "wrap",
+    gap: 8,
+    flex: 1,
+    flexWrap: "nowrap",
   },
   hamburgerButton: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 6,
     backgroundColor: AdminTheme.primary,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     borderRadius: AdminTheme.borderRadius.md,
     ...AdminTheme.shadows.soft,
+    flexShrink: 0,
   },
   hamburgerButtonText: {
     color: "#FFFFFF",
     fontWeight: "bold",
-    fontSize: 14,
+    fontSize: 13,
   },
   activePill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 6,
     backgroundColor: AdminTheme.primary + "12",
     borderColor: AdminTheme.primary + "30",
     borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
     borderRadius: AdminTheme.borderRadius.pill,
+    flex: 1,
+    minWidth: 0,
   },
   activePillText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "700",
     color: AdminTheme.primary,
+    flexShrink: 1,
   },
 
   /* DRAWER MODAL STYLES */

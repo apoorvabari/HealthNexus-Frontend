@@ -1,10 +1,13 @@
 import React, { useEffect } from "react";
-import { View, Text, StyleSheet, ActivityIndicator, SafeAreaView } from "react-native";
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { View, Text, StyleSheet, ActivityIndicator } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import Toast from "react-native-toast-message";
 
 import { clearSession, getUserSession } from "../src/storage/AuthStorage";
 import { logout } from "../src/services/UserService";
+import LoadingIndicator from "../src/components/ui/LoadingIndicator";
 
 export default function LogoutScreen() {
   const router = useRouter();
@@ -98,10 +101,10 @@ export default function LogoutScreen() {
           Clearing session security tokens and workspace data...
         </Text>
 
-        <ActivityIndicator
-          size="large"
+        <LoadingIndicator
+          message="Signing out safely..."
           color={theme.accentColor}
-          style={styles.spinner}
+          variant="all"
         />
       </View>
     </SafeAreaView>

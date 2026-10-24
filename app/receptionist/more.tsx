@@ -1,12 +1,12 @@
 import React from "react";
 import {
-  SafeAreaView,
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
 } from "react-native";
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { clearAuth } from "../../src/storage/AuthStorage";
@@ -20,10 +20,24 @@ export default function ReceptionistMoreScreen() {
     } catch (e) {
       console.warn("Logout error:", e);
     }
-    router.replace("/login" as any);
+    router.replace("/login?role=receptionist" as any);
   };
 
   const menuOptions = [
+    {
+      title: "Patient Check-In",
+      subtitle: "Check in patient and assign to doctor queue",
+      icon: "checkmark-circle-outline",
+      route: "/receptionist/check-in",
+      iconColor: "#059669",
+    },
+    {
+      title: "Live Queue Board",
+      subtitle: "Track waiting and in-consultation queues",
+      icon: "time-outline",
+      route: "/receptionist/queue",
+      iconColor: "#D97706",
+    },
     {
       title: "Edit Profile",
       subtitle: "Update staff details & photo",
@@ -54,10 +68,18 @@ export default function ReceptionistMoreScreen() {
     },
   ];
 
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/receptionist/home");
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+        <TouchableOpacity style={styles.backBtn} onPress={handleBack}>
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Reception Options</Text>
@@ -107,21 +129,22 @@ export default function ReceptionistMoreScreen() {
 
       {/* Bottom Navigation */}
       <View style={styles.bottomNav}>
-        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/home' as any)}>
-          <Ionicons name="home-outline" size={22} color="#64748b" />
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/home' as any)} activeOpacity={0.8}>
+          <Ionicons name="home-outline" size={22} color="#64748B" />
           <Text style={styles.navText}>Home</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/appointments' as any)}>
-          <Ionicons name="calendar-outline" size={22} color="#64748b" />
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/appointments' as any)} activeOpacity={0.8}>
+          <Ionicons name="calendar-outline" size={22} color="#64748B" />
           <Text style={styles.navText}>Appointments</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/patients' as any)}>
-          <Ionicons name="people-outline" size={22} color="#64748b" />
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/patients' as any)} activeOpacity={0.8}>
+          <Ionicons name="people-outline" size={22} color="#64748B" />
           <Text style={styles.navText}>Patients</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/more' as any)}>
-          <Ionicons name="menu" size={22} color="#0284c7" />
+        <TouchableOpacity style={styles.navItem} onPress={() => router.push('/receptionist/more' as any)} activeOpacity={0.8}>
+          <Ionicons name="menu" size={22} color="#7C3AED" />
           <Text style={[styles.navText, styles.activeNavText]}>More</Text>
+          <View style={styles.activeTabIndicator} />
         </TouchableOpacity>
       </View>
     </SafeAreaView>
@@ -174,15 +197,24 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
+    marginHorizontal: 16,
+    marginBottom: "4%",
+    borderRadius: 32,
+    borderWidth: 1,
+    borderColor: "rgba(226, 232, 240, 0.7)",
     height: 60,
     backgroundColor: "#FFFFFF",
     flexDirection: "row",
     justifyContent: "space-around",
     alignItems: "center",
-    borderTopWidth: 1,
-    borderTopColor: "#E2E8F0",
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 10,
   },
   navItem: { alignItems: "center", justifyContent: "center", flex: 1 },
-  navText: { fontSize: 10, color: "#64748B", marginTop: 2 },
-  activeNavText: { color: "#0284C7", fontWeight: "700" },
+  navText: { fontSize: 11, color: "#64748B", marginTop: 2, fontWeight: "600" },
+  activeNavText: { color: "#7C3AED", fontWeight: "800" },
+  activeTabIndicator: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: "#7C3AED", marginTop: 2 },
 });
