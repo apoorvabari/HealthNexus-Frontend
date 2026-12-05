@@ -1,6 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Modal,
+  ScrollView,
   FlatList,
   StatusBar,
   StyleSheet,
@@ -8,8 +10,6 @@ import {
   TextInput,
   TouchableOpacity,
   View,
-  Platform,
-  ScrollView,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -20,26 +20,25 @@ import { useRouter } from "expo-router";
 import {
   DoctorResponse,
   searchDoctorsForPatient,
-  getNearbyDoctors,
   getOnlineDoctors,
 } from "../../src/services/DoctorService";
+import {
+  getAllHospitals,
+  HospitalResponse,
+} from "../../src/services/HospitalService";
 import {
   DepartmentResponse,
   getDepartmentsByHospital,
 } from "../../src/services/DepartmentService";
-import {
-  PublicHospitalResponse,
-  getPublicHospitals,
-} from "../../src/services/HospitalService";
-import { getSelectedHospitalId } from "../../src/storage/AuthStorage";
-import { subscribeTopic, unsubscribeTopic } from "../../src/services/websocket";
-import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
+import { getAuthToken } from "../../src/storage/AuthStorage";
+import { Client } from "@stomp/stompjs";
+import { API_BASE_URL } from "../../src/services/api";
 
 export default function PatientDoctorsScreen() {
   const router = useRouter();
 
   const [doctors, setDoctors] = useState<DoctorResponse[]>([]);
-  const [hospitals, setHospitals] = useState<PublicHospitalResponse[]>([]);
+  const [hospitals, setHospitals] = useState<HospitalResponse[]>([]);
   const [departments, setDepartments] = useState<DepartmentResponse[]>([]);
 
   const [search, setSearch] = useState("");
@@ -48,46 +47,6 @@ export default function PatientDoctorsScreen() {
   const [departmentId, setDepartmentId] = useState("");
   const [maxFee, setMaxFee] = useState("");
   const [minExperience, setMinExperience] = useState("");
-
-  const [isNearbySearch, setIsNearbySearch] = useState(false);
-  const [latitude, setLatitude] = useState("12.9716");
-  const [longitude, setLongitude] = useState("77.5946");
-  const [radiusKm, setRadiusKm] = useState("10");
-
-  const requestDeviceLocation = useCallback(() => {
-    if (typeof navigator !== "undefined" && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          if (position?.coords) {
-            setLatitude(String(position.coords.latitude));
-            setLongitude(String(position.coords.longitude));
-            Toast.show({
-              type: "success",
-              text1: "Location Detected",
-              text2: `Lat: ${position.coords.latitude.toFixed(4)}, Lon: ${position.coords.longitude.toFixed(4)}`,
-            });
-          }
-        },
-        (error) => {
-          Toast.show({
-            type: "info",
-            text1: "Location Access",
-            text2: error?.message || "Using current coordinate values.",
-          });
-        },
-        { enableHighAccuracy: true, timeout: 10000 },
-      );
-    }
-  }, []);
-
-  const toggleNearbySearch = useCallback(() => {
-    const nextState = !isNearbySearch;
-    setIsNearbySearch(nextState);
-    if (nextState) {
-      requestDeviceLocation();
-    }
-  }, [isNearbySearch, requestDeviceLocation]);
-
   const [loading, setLoading] = useState(true);
   const [searching, setSearching] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
@@ -103,180 +62,132 @@ export default function PatientDoctorsScreen() {
     return Array.from(new Set(values)).sort();
   }, [doctors]);
 
-  const searchDoctors = useCallback(
-    async (pageIndex = 0) => {
-      try {
-        setSearching(true);
-        let response;
-        if (isNearbySearch && latitude && longitude) {
-          response = await getNearbyDoctors({
-            latitude: Number(latitude),
-            longitude: Number(longitude),
-            radiusKm: radiusKm.trim() ? Number(radiusKm) : 10,
-            specialization: specialization || undefined,
-            maxFee: maxFee.trim() ? Number(maxFee) : undefined,
-            minExperience: minExperience.trim()
-              ? Number(minExperience)
-              : undefined,
-            page: pageIndex,
-            size: 10,
-          });
-        } else {
-          response = await searchDoctorsForPatient({
-            search: search.trim() || undefined,
-            specialization: specialization || undefined,
-            hospitalId: hospitalId || undefined,
-            departmentId: departmentId || undefined,
-            maxFee: maxFee.trim()
-              ? Number(maxFee)
-              : undefined,
-            minExperience: minExperience.trim()
-              ? Number(minExperience)
-              : undefined,
-            page: pageIndex,
-            size: 10,
-          });
-        }
-        setDoctors(response.content || []);
-        setTotalPages(response.totalPages || 0);
-        setPage(pageIndex);
-      } catch (error: any) {
-        Toast.show({
-          type: "error",
-          text1: "Doctor Search Failed",
-          text2:
-            error?.response?.data?.message ||
-            error?.message ||
-            "Unable to load doctors.",
-        });
-      } finally {
-        setSearching(false);
-      }
-    },
-    [
-      search,
-      specialization,
-      hospitalId,
-      departmentId,
-      maxFee,
-      minExperience,
-      isNearbySearch,
-      latitude,
-      longitude,
-      radiusKm,
-    ],
-  );
+  const loadHospitals = async () => {
+    try {
+      const response = await getAllHospitals("", 0, 100);
+      setHospitals(response.content || []);
+    } catch (error) {
+      console.error("Failed to load hospitals", error);
+    }
+  };
 
-  // 1. Initial Setup: Load active hospital ID & presence WebSocket connection ONCE on mount
+  const loadDepartments = async (selectedHospital: string) => {
+    if (!selectedHospital) {
+      setDepartments([]);
+      setDepartmentId("");
+      return;
+    }
+
+    try {
+      const response = await getDepartmentsByHospital(selectedHospital);
+      setDepartments(response || []);
+      setDepartmentId("");
+    } catch (error) {
+      console.error("Failed to load departments", error);
+      setDepartments([]);
+    }
+  };
+
+  const searchDoctors = async (pageIndex = 0) => {
+    try {
+      setSearching(true);
+      const response = await searchDoctorsForPatient({
+        search: search.trim() || undefined,
+        specialization: specialization || undefined,
+        hospitalId: hospitalId || undefined,
+        departmentId: departmentId || undefined,
+        maxFee: maxFee.trim() ? Number(maxFee) : undefined,
+        minExperience: minExperience.trim() ? Number(minExperience) : undefined,
+        page: pageIndex,
+        size: 10,
+      });
+      setDoctors(response.content || []);
+      setTotalPages(response.totalPages || 0);
+      setPage(pageIndex);
+    } catch (error: any) {
+      Toast.show({
+        type: "error",
+        text1: "Doctor Search Failed",
+        text2:
+          error?.response?.data?.message ||
+          error?.message ||
+          "Unable to load doctors.",
+      });
+    } finally {
+      setSearching(false);
+    }
+  };
+
   useEffect(() => {
-    let active = true;
+    let stompClient: Client | null = null;
 
-    const initialisePresence = async () => {
+    const initialise = async () => {
+      setLoading(true);
+      await Promise.all([loadHospitals(), searchDoctors(0)]);
+
       try {
-        const activeHospitalId = await getSelectedHospitalId();
-        if (active) {
-          setHospitalId(activeHospitalId || "");
-        }
-
-        getPublicHospitals().then((hospList) => {
-          if (active && hospList) {
-            setHospitals(hospList);
-          }
-        }).catch(() => {});
-
         const initialOnline = await getOnlineDoctors();
-        if (active) {
-          setOnlineDoctors(new Set(initialOnline));
-        }
+        setOnlineDoctors(new Set(initialOnline));
 
-        if (activeHospitalId) {
-          const presenceTopic = `/topic/hospital/${activeHospitalId}/doctor-presence`;
-          await subscribeTopic(presenceTopic, (presenceEvent: any) => {
-            if (!active) return;
-            if (typeof presenceEvent === "object" && presenceEvent.doctorId) {
-              setOnlineDoctors((prev) => {
-                const next = new Set(prev);
-                if (presenceEvent.online) {
-                  next.add(presenceEvent.doctorId);
-                } else {
-                  next.delete(presenceEvent.doctorId);
+        const token = await getAuthToken();
+        if (token) {
+          const wsUrl = API_BASE_URL.replace(/^http/i, "ws") + "/ws-healthnexus";
+          stompClient = new Client({
+            brokerURL: wsUrl,
+            connectHeaders: {
+              Authorization: `Bearer ${token}`,
+            },
+            reconnectDelay: 5000,
+            onConnect: () => {
+              stompClient?.subscribe("/topic/doctor-presence", (message) => {
+                if (message.body) {
+                  try {
+                    const presenceEvent = JSON.parse(message.body);
+                    setOnlineDoctors((prev) => {
+                      const newSet = new Set(prev);
+                      if (presenceEvent.online) {
+                        newSet.add(presenceEvent.doctorId);
+                      } else {
+                        newSet.delete(presenceEvent.doctorId);
+                      }
+                      return newSet;
+                    });
+                  } catch {
+                    // Ignore malformed presence payload
+                  }
                 }
-                return next;
               });
-            }
+            },
           });
+          stompClient.activate();
         }
       } catch (error) {
-        console.error("Failed to initialize patient doctors presence", error);
+        console.error("Failed to load initial online doctors", error);
       }
-    };
 
-    void initialisePresence();
+      setLoading(false);
+    };
+    initialise();
 
     return () => {
-      active = false;
-      void getSelectedHospitalId().then((activeHospitalId) => {
-        if (activeHospitalId) {
-          void unsubscribeTopic(`/topic/hospital/${activeHospitalId}/doctor-presence`);
-        }
-      });
+      if (stompClient) {
+        stompClient.deactivate();
+      }
     };
   }, []);
 
-  // 2. Fetch doctors whenever search filters or pagination changes
   useEffect(() => {
-    let active = true;
-    setLoading(true);
-    searchDoctors(0).finally(() => {
-      if (active) setLoading(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [searchDoctors]);
-
-  useEffect(() => {
-    let active = true;
-    const fetchDepartments = async () => {
-      if (!hospitalId) {
-        await Promise.resolve();
-        if (active) {
-          setDepartments([]);
-          setDepartmentId("");
-        }
-        return;
-      }
-      try {
-        const response = await getDepartmentsByHospital(hospitalId);
-        if (active) {
-          setDepartments(response || []);
-          setDepartmentId("");
-        }
-      } catch (error) {
-        console.error("Failed to load departments", error);
-        if (active) setDepartments([]);
-      }
-    };
-    void fetchDepartments();
-    return () => {
-      active = false;
-    };
+    loadDepartments(hospitalId);
   }, [hospitalId]);
 
   const clearFilters = () => {
     setSearch("");
     setSpecialization("");
+    setHospitalId("");
     setDepartmentId("");
     setMaxFee("");
     setMinExperience("");
-    setIsNearbySearch(false);
-    setLatitude("12.9716");
-    setLongitude("77.5946");
-    setRadiusKm("10");
-    void getSelectedHospitalId().then((activeHospitalId) => {
-      setHospitalId(activeHospitalId || "");
-      void searchDoctors(0);
-    });
+    setTimeout(() => searchDoctors(0), 0);
   };
 
   const handleBook = (doctor: DoctorResponse) => {
@@ -390,19 +301,6 @@ export default function PatientDoctorsScreen() {
               </Text>
             </View>
           </View>
-          {doctor.distanceKm !== undefined && doctor.distanceKm !== null && (
-            <View style={styles.gridRow}>
-              <View style={styles.gridItem}>
-                <Ionicons name="location-outline" size={16} color="#0F766E" />
-                <Text
-                  style={[styles.gridText, { color: "#0F766E", fontWeight: "600" }]}
-                  numberOfLines={1}
-                >
-                  {typeof doctor.distanceKm === "number" ? doctor.distanceKm.toFixed(1) : doctor.distanceKm} km away
-                </Text>
-              </View>
-            </View>
-          )}
         </View>
 
         <View style={styles.cardActions}>
@@ -430,12 +328,10 @@ export default function PatientDoctorsScreen() {
 
   if (loading) {
     return (
-      <LoadingIndicator
-        message="Finding available doctors..."
-        color="#0F766E"
-        fullScreen={true}
-        variant="all"
-      />
+      <SafeAreaView style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#0F766E" />
+        <Text style={styles.loadingText}>Finding doctors...</Text>
+      </SafeAreaView>
     );
   }
 
@@ -452,7 +348,7 @@ export default function PatientDoctorsScreen() {
             <View style={styles.header}>
               <TouchableOpacity
                 style={styles.backButton}
-                onPress={() => router.back()}
+                onPress={() => (router.canGoBack() ? router.back() : router.replace("/patient/home"))}
               >
                 <Ionicons name="arrow-back" size={24} color="#0F172A" />
               </TouchableOpacity>
@@ -504,42 +400,34 @@ export default function PatientDoctorsScreen() {
 
               {showFilters && (
                 <View style={styles.filters}>
-                  <Text style={styles.label}>Hospital</Text>
-                  <View style={styles.pickerWrapper}>
-                    <Picker
-                      mode="dropdown"
-                      dropdownIconColor="#64748B"
-                      selectedValue={hospitalId}
-                      onValueChange={(val) => {
-                        setHospitalId(val);
-                        setDepartmentId("");
-                      }}
-                      style={styles.picker}
-                    >
-                      <Picker.Item label="All Hospitals" value="" color="#64748B" />
-                      {hospitals.map((hosp) => (
-                        <Picker.Item
-                          key={hosp.id}
-                          label={`${hosp.hospitalName || hosp.name || "Hospital"}${hosp.city ? ` (${hosp.city})` : ""}`}
-                          value={String(hosp.id)}
-                          color="#0F172A"
-                        />
-                      ))}
-                    </Picker>
-                  </View>
-
                   <Text style={styles.label}>Specialization</Text>
                   <View style={styles.pickerWrapper}>
                     <Picker
-                      mode="dropdown"
-                      dropdownIconColor="#64748B"
                       selectedValue={specialization}
                       onValueChange={setSpecialization}
                       style={styles.picker}
                     >
-                      <Picker.Item label="All specializations" value="" color="#64748B" />
+                      <Picker.Item label="All specializations" value="" />
                       {specializations.map((value) => (
-                        <Picker.Item key={value} label={value} value={value} color="#0F172A" />
+                        <Picker.Item key={value} label={value} value={value} />
+                      ))}
+                    </Picker>
+                  </View>
+
+                  <Text style={styles.label}>Hospital</Text>
+                  <View style={styles.pickerWrapper}>
+                    <Picker
+                      selectedValue={hospitalId}
+                      onValueChange={setHospitalId}
+                      style={styles.picker}
+                    >
+                      <Picker.Item label="All hospitals" value="" />
+                      {hospitals.map((hospital) => (
+                        <Picker.Item
+                          key={hospital.id}
+                          label={hospital.hospitalName}
+                          value={hospital.id}
+                        />
                       ))}
                     </Picker>
                   </View>
@@ -547,8 +435,6 @@ export default function PatientDoctorsScreen() {
                   <Text style={styles.label}>Department</Text>
                   <View style={styles.pickerWrapper}>
                     <Picker
-                      mode="dropdown"
-                      dropdownIconColor="#64748B"
                       selectedValue={departmentId}
                       onValueChange={setDepartmentId}
                       enabled={Boolean(hospitalId)}
@@ -561,14 +447,12 @@ export default function PatientDoctorsScreen() {
                             : "Select hospital first"
                         }
                         value=""
-                        color="#64748B"
                       />
                       {departments.map((department) => (
                         <Picker.Item
                           key={department.id}
                           label={department.departmentName}
                           value={department.id}
-                          color="#0F172A"
                         />
                       ))}
                     </Picker>
@@ -598,96 +482,6 @@ export default function PatientDoctorsScreen() {
                       />
                     </View>
                   </View>
-
-                  <View style={styles.inputRow}>
-                    <TouchableOpacity
-                      style={[
-                        styles.halfInput,
-                        {
-                          flexDirection: "row",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          backgroundColor: isNearbySearch ? "#CCFBF1" : "#F8FAFC",
-                          paddingHorizontal: 12,
-                          paddingVertical: 10,
-                          borderRadius: 8,
-                          borderWidth: 1,
-                          borderColor: isNearbySearch ? "#0F766E" : "#E2E8F0",
-                        },
-                      ]}
-                      onPress={toggleNearbySearch}
-                    >
-                      <Text style={{ fontWeight: "600", color: isNearbySearch ? "#0F766E" : "#475569" }}>
-                        📍 Nearby Search
-                      </Text>
-                      <Ionicons
-                        name={isNearbySearch ? "checkbox" : "square-outline"}
-                        size={20}
-                        color={isNearbySearch ? "#0F766E" : "#94A3B8"}
-                      />
-                    </TouchableOpacity>
-                    {isNearbySearch && (
-                      <View style={styles.halfInput}>
-                        <Text style={styles.label}>Radius (km)</Text>
-                        <TextInput
-                          value={radiusKm}
-                          onChangeText={setRadiusKm}
-                          placeholder="e.g. 10"
-                          placeholderTextColor="#94A3B8"
-                          keyboardType="numeric"
-                          style={styles.textInput}
-                        />
-                      </View>
-                    )}
-                  </View>
-
-                  {isNearbySearch && (
-                    <TouchableOpacity
-                      style={{
-                        marginVertical: 4,
-                        paddingVertical: 8,
-                        paddingHorizontal: 12,
-                        backgroundColor: "#E0F2FE",
-                        borderRadius: 6,
-                        flexDirection: "row",
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
-                      onPress={requestDeviceLocation}
-                    >
-                      <Ionicons name="navigate-outline" size={16} color="#0284C7" />
-                      <Text style={{ marginLeft: 6, color: "#0284C7", fontWeight: "600", fontSize: 13 }}>
-                        Detect My Current GPS Location
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-
-                  {isNearbySearch && (
-                    <View style={styles.inputRow}>
-                      <View style={styles.halfInput}>
-                        <Text style={styles.label}>Latitude</Text>
-                        <TextInput
-                          value={latitude}
-                          onChangeText={setLatitude}
-                          placeholder="e.g. 12.9716"
-                          placeholderTextColor="#94A3B8"
-                          keyboardType="numeric"
-                          style={styles.textInput}
-                        />
-                      </View>
-                      <View style={styles.halfInput}>
-                        <Text style={styles.label}>Longitude</Text>
-                        <TextInput
-                          value={longitude}
-                          onChangeText={setLongitude}
-                          placeholder="e.g. 77.5946"
-                          placeholderTextColor="#94A3B8"
-                          keyboardType="numeric"
-                          style={styles.textInput}
-                        />
-                      </View>
-                    </View>
-                  )}
 
                   <View style={styles.filterButtons}>
                     <TouchableOpacity
@@ -933,32 +727,24 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   pickerWrapper: {
-    minHeight: 50,
+    height: 50,
     borderWidth: 1,
     borderColor: "#CBD5E1",
     borderRadius: 12,
     overflow: "hidden",
     justifyContent: "center",
-    backgroundColor: "#FFFFFF",
-    width: "100%",
   },
-  picker: Platform.select({
-    android: { color: "#0F172A", height: 50, width: "100%" },
-    default: { color: "#0F172A", width: "100%" }
-  }) as any,
+  picker: { color: "#0F172A", height: 50 },
   inputRow: { flexDirection: "row", gap: 10 },
   halfInput: { flex: 1 },
   textInput: {
-    minHeight: 50,
+    height: 50,
     borderWidth: 1,
     borderColor: "#CBD5E1",
     borderRadius: 12,
     paddingHorizontal: 14,
-    paddingVertical: Platform.OS === 'android' ? 6 : 10,
     color: "#0F172A",
     fontSize: 14,
-    width: "100%",
-    textAlignVertical: "center",
   },
   filterButtons: { flexDirection: "row", gap: 10, marginTop: 20 },
   clearButton: {
@@ -1150,7 +936,7 @@ const styles = StyleSheet.create({
   },
   infoTextMain: {
     flex: 1,
-    color: "#030304ff",
+    color: "#1E3A8A",
     fontSize: 12,
     fontWeight: "500",
     lineHeight: 18,

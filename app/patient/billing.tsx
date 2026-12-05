@@ -5,6 +5,7 @@ import {
   FlatList,
   Modal,
   Platform,
+  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
@@ -12,9 +13,9 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import * as FileSystem from "expo-file-system/legacy";
+import * as FileSystem from "expo-file-system";
 import * as Sharing from "expo-sharing";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 
 import { getMyPatientProfile } from "../../src/services/PatientService";
 import {
@@ -24,8 +25,6 @@ import {
   getPatientBillings,
   payBilling,
 } from "../../src/services/BillingService";
-import { InlineAlert } from "../../src/components/ui/InlineAlert";
-import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
 
 const formatDate = (value?: string | null) => {
   if (!value) return "—";
@@ -53,13 +52,13 @@ const toBase64 = (buffer: ArrayBuffer) => {
 };
 
 export default function PatientBillingScreen() {
+  const router = useRouter();
   const [billings, setBillings] = useState<BillingResponse[]>([]);
   const [selected, setSelected] = useState<BillingResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [paying, setPaying] = useState(false);
   const [receiptLoading, setReceiptLoading] = useState(false);
-  const [paymentError, setPaymentError] = useState<string | null>(null);
 
   const loadBillings = useCallback(async (refresh = false) => {
     try {
@@ -111,7 +110,6 @@ export default function PatientBillingScreen() {
           onPress: async () => {
             try {
               setPaying(true);
-              setPaymentError(null);
               const updated = await payBilling(selected.id, "ONLINE");
               setSelected(updated);
               setBillings((current) =>
@@ -121,9 +119,10 @@ export default function PatientBillingScreen() {
               );
               Alert.alert("Payment Successful", "Your invoice has been marked as paid.");
             } catch (error: any) {
-              const msg = error?.response?.data?.message || "Unable to process payment.";
-              setPaymentError(msg);
-              Alert.alert("Payment Failed", msg);
+              Alert.alert(
+                "Payment Failed",
+                error?.response?.data?.message || "Unable to process payment.",
+              );
             } finally {
               setPaying(false);
             }
@@ -175,28 +174,31 @@ export default function PatientBillingScreen() {
 
   const statusIsPaid = selected?.paymentStatus === "PAID";
 
-  if (loading) {
-    return (
-      <LoadingIndicator
-        message="Loading Invoices & Billing..."
-        color="#0F766E"
-        fullScreen={true}
-        variant="all"
-      />
-    );
-  }
-
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <View>
+        <TouchableOpacity
+          style={styles.backBtn}
+          onPress={() =>
+            router.canGoBack() ? router.back() : router.replace("/patient/home")
+          }
+          activeOpacity={0.75}
+        >
+          <Ionicons name="arrow-back" size={20} color="#0F172A" />
+        </TouchableOpacity>
+        <View style={{ flex: 1 }}>
           <Text style={styles.title}>Billing & Payments</Text>
           <Text style={styles.subtitle}>Your consultation invoices and payment history</Text>
         </View>
-        <Ionicons name="receipt-outline" size={30} color="#0F766E" />
+        <Ionicons name="receipt-outline" size={28} color="#0F766E" />
       </View>
 
-      <FlatList
+      {loading ? (
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color="#0F766E" />
+        </View>
+      ) : (
+        <FlatList
           data={billings}
           keyExtractor={(item) => item.id}
           refreshControl={
@@ -233,6 +235,7 @@ export default function PatientBillingScreen() {
             </TouchableOpacity>
           )}
         />
+      )}
 
       <Modal visible={!!selected} transparent animationType="slide" onRequestClose={() => setSelected(null)}>
         <View style={styles.modalOverlay}>
@@ -246,11 +249,6 @@ export default function PatientBillingScreen() {
 
             {selected && (
               <View style={styles.modalBody}>
-                <InlineAlert
-                  type="error"
-                  message={paymentError}
-                  onDismiss={() => setPaymentError(null)}
-                />
                 <Text style={styles.modalInvoiceNum}>{selected.invoiceNumber}</Text>
 
                 <View style={styles.modalAmountBox}>
@@ -337,13 +335,21 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   header: {
-    padding: 24,
+    padding: 20,
     backgroundColor: "#FFFFFF",
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
+    gap: 12,
     borderBottomWidth: 1,
     borderBottomColor: "#E2E8F0",
+  },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: "#F1F5F9",
+    justifyContent: "center",
+    alignItems: "center",
   },
   title: {
     fontSize: 24,

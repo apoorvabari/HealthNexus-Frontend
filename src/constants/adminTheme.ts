@@ -1,28 +1,28 @@
 export const AdminTheme = {
   // Primary brand (Deep Medical Teal / Sapphire)
-  primary: "#0F766E",          // Teal 700
-  primaryLight: "#2DD4BF",     // Teal 400
-  primaryDark: "#115E59",      // Teal 800
-  primaryBg: "#F0FDFA",        // Teal 50
+  primary: "#0F766E", // Teal 700
+  primaryLight: "#2DD4BF", // Teal 400
+  primaryDark: "#115E59", // Teal 800
+  primaryBg: "#F0FDFA", // Teal 50
 
   // Secondary accents
-  success: "#059669",          // Emerald 600
-  successBg: "#D1FAE5",        // Emerald 100
-  warning: "#D97706",          // Amber 600
-  warningBg: "#FEF3C7",        // Amber 100
-  danger: "#DC2626",           // Red 600
-  dangerBg: "#FEE2E2",         // Red 100
-  info: "#2563EB",             // Blue 600
-  infoBg: "#DBEAFE",           // Blue 100
+  success: "#059669", // Emerald 600
+  successBg: "#D1FAE5", // Emerald 100
+  warning: "#D97706", // Amber 600
+  warningBg: "#FEF3C7", // Amber 100
+  danger: "#DC2626", // Red 600
+  dangerBg: "#FEE2E2", // Red 100
+  info: "#2563EB", // Blue 600
+  infoBg: "#DBEAFE", // Blue 100
 
   // Neutrals
-  background: "#F8FAFC",       // Slate 50
+  background: "#F8FAFC", // Slate 50
   surface: "#FFFFFF",
-  surfaceAlt: "#F1F5F9",       // Slate 100
-  border: "#E2E8F0",           // Slate 200
-  textPrimary: "#0F172A",      // Slate 900
-  textSecondary: "#475569",    // Slate 600
-  textMuted: "#94A3B8",        // Slate 400
+  surfaceAlt: "#F1F5F9", // Slate 100
+  border: "#E2E8F0", // Slate 200
+  textPrimary: "#0F172A", // Slate 900
+  textSecondary: "#475569", // Slate 600
+  textMuted: "#94A3B8", // Slate 400
 
   // Standardized Design Tokens
   shadows: {
@@ -39,9 +39,9 @@ export const AdminTheme = {
       shadowOpacity: 0.08,
       shadowRadius: 16,
       elevation: 5,
-    }
+    },
   },
-  
+
   borderRadius: {
     sm: 8,
     md: 12,

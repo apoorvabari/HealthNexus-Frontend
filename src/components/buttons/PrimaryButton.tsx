@@ -1,15 +1,31 @@
 import React from "react";
-import { TouchableOpacity, Text, StyleSheet, ActivityIndicator, TouchableOpacityProps } from "react-native";
+import {
+  TouchableOpacity,
+  Text,
+  StyleSheet,
+  ActivityIndicator,
+  TouchableOpacityProps,
+} from "react-native";
 
 export interface PrimaryButtonProps extends TouchableOpacityProps {
   title: string;
   loading?: boolean;
 }
 
-export default function PrimaryButton({ title, loading, style, disabled, ...props }: PrimaryButtonProps) {
+export default function PrimaryButton({
+  title,
+  loading,
+  style,
+  disabled,
+  ...props
+}: PrimaryButtonProps) {
   return (
     <TouchableOpacity
-      style={[styles.button, (disabled || loading) ? styles.disabledButton : null, style]}
+      style={[
+        styles.button,
+        disabled || loading ? styles.disabledButton : null,
+        style,
+      ]}
       disabled={disabled || loading}
       {...props}
     >

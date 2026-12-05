@@ -1,18 +1,35 @@
 import api from "./api";
-import type { PageResponse } from "./AdminService";
 
 export const login = async (credentials: any): Promise<any> => {
   const response = await api.post("/api/users/login", credentials);
   return response.data;
 };
 
-export const googleLogin = async (data: { idToken: string; role: string }): Promise<any> => {
-  const response = await api.post("/api/users/google-login", data);
+export interface CaptchaResponse {
+  captchaChallengeId: string;
+  expression: string;
+  num1: number;
+  num2: number;
+  operator: string;
+}
+
+export const getCaptcha = async (): Promise<CaptchaResponse> => {
+  const response = await api.get<CaptchaResponse>("/api/users/captcha");
   return response.data;
 };
 
-export const verifyResetToken = async (token: string): Promise<any> => {
-  const response = await api.post("/api/users/verify-reset-token", { token });
+export const verifyTwoFactor = async (data: {
+  email: string;
+  otp: string;
+}): Promise<any> => {
+  const response = await api.post("/api/users/verify-2fa", data);
+  return response.data;
+};
+
+export const resendTwoFactor = async (email: string): Promise<any> => {
+  const response = await api.post("/api/users/resend-2fa", null, {
+    params: { email },
+  });
   return response.data;
 };
 
@@ -21,20 +38,15 @@ export const register = async (userData: any): Promise<any> => {
   return response.data;
 };
 
-export interface CaptchaResponse {
-  captchaChallengeId?: string;
-  captchaId?: string;
-  id?: string;
-  expression?: string;
-  question?: string;
-  num1?: number;
-  num2?: number;
-  operator?: string;
-  [key: string]: any;
-}
+export const forgotPassword = async (email: string): Promise<any> => {
+  const response = await api.post("/api/users/forgot-password", null, {
+    params: { email },
+  });
+  return response.data;
+};
 
-export const getCaptcha = async (): Promise<CaptchaResponse> => {
-  const response = await api.get<CaptchaResponse>("/api/users/captcha");
+export const verifyResetToken = async (token: string): Promise<any> => {
+  const response = await api.post("/api/users/verify-reset-token", { token });
   return response.data;
 };
 
@@ -43,56 +55,33 @@ export const resetPassword = async (data: any): Promise<any> => {
   return response.data;
 };
 
-export const requestPasswordReset = async (email: string): Promise<any> => {
-  const response = await api.post("/api/users/forgot-password", null, {
-    params: { email },
-  });
+export const verifyEmail = async (token: string): Promise<{ message: string }> => {
+  const response = await api.post<{ message: string }>(
+    "/api/users/verify-email",
+    null,
+    { params: { token } },
+  );
   return response.data;
 };
 
-export const verifyEmail = async (token: string): Promise<any> => {
-  const response = await api.post("/api/users/verify-email", null, { params: { token } });
+export const resendVerification = async (
+  email: string,
+): Promise<{ message: string }> => {
+  const response = await api.post<{ message: string }>(
+    "/api/users/resend-verification",
+    null,
+    { params: { email } },
+  );
   return response.data;
 };
 
-export const resendVerification = async (email: string): Promise<any> => {
-  const response = await api.post("/api/users/resend-verification", null, {
-    params: { email: email.trim() },
-  });
-  return response.data;
-};
-
-export const logout = async (userId?: string): Promise<any> => {
+export const logout = async (): Promise<any> => {
   try {
-    const response = await api.post("/api/users/logout", null, {
-      params: { userId },
-    });
+    const response = await api.post("/api/users/logout");
     return response.data;
-  } catch {
+  } catch (error) {
     return { success: true };
   }
-};
-
-export const toggleTwoFactor = async (enabled: boolean): Promise<{ twoFactorEnabled: boolean; message: string }> => {
-  const response = await api.put<{ twoFactorEnabled: boolean; message: string }>("/api/users/2fa", { enabled });
-  return response.data;
-};
-
-export const verifyTwoFactor = async (data: { email: string; otp: string }): Promise<any> => {
-  const response = await api.post("/api/users/verify-2fa", data);
-  return response.data;
-};
-
-export const resendTwoFactorOtp = async (email: string): Promise<any> => {
-  const response = await api.post("/api/users/resend-2fa", null, {
-    params: { email: email.trim() },
-  });
-  return response.data;
-};
-
-export const getUserProfile = async (): Promise<any> => {
-  const response = await api.get("/api/users/profile");
-  return response.data;
 };
 
 export interface UserResponse {
@@ -108,32 +97,49 @@ export interface UserResponse {
   [key: string]: any;
 }
 
+import { PageResponse } from "./AdminService";
+
 export const getAllUsers = async (
   search = "",
   page = 0,
   size = 10,
-  role?: string,
-  hospitalId?: string,
+  role = "",
 ): Promise<PageResponse<UserResponse>> => {
-  const params = new URLSearchParams({
-    search,
-    page: String(page),
-    size: String(size),
+  const response = await api.get<PageResponse<UserResponse>>("/api/users", {
+    params: {
+      search: search || undefined,
+      role: role || undefined,
+      page,
+      size,
+    },
   });
+  return response.data;
+};
 
-  if (role && role !== "ALL") {
-    params.set("role", role);
-  }
+export const updateUser = async (id: string, userData: any): Promise<any> => {
+  const response = await api.put(`/api/users/${id}`, userData);
+  return response.data;
+};
 
-  const headers: Record<string, string> = {};
-  if (hospitalId) {
-    headers["X-Hospital-Id"] = hospitalId;
-  }
+export const getMyProfile = async (): Promise<UserResponse> => {
+  const response = await api.get<UserResponse>("/api/users/profile");
+  return response.data;
+};
 
-  const response = await api.get<PageResponse<UserResponse>>(
-    `/api/users?${params.toString()}`,
-    { headers }
+export const updateMyProfile = async (profileData: {
+  firstName?: string;
+  lastName?: string;
+  phoneNumber?: string;
+  profilePicture?: string;
+}): Promise<UserResponse> => {
+  const response = await api.put<UserResponse>(
+    "/api/users/profile",
+    profileData,
   );
+  return response.data;
+};
 
+export const deleteMyProfile = async (): Promise<{ message: string }> => {
+  const response = await api.delete<{ message: string }>("/api/users/profile");
   return response.data;
 };

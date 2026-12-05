@@ -64,14 +64,3 @@ export const createPrescription = async (
   );
   return response.data;
 };
-
-export const updatePrescription = async (
-  id: string,
-  data: PrescriptionRequest,
-): Promise<PrescriptionResponse> => {
-  const response = await api.put<PrescriptionResponse>(
-    `/api/prescriptions/${id}`,
-    data,
-  );
-  return response.data;
-};

@@ -21,15 +21,13 @@ import {
   markAllNotificationsAsRead,
   NotificationResponse,
 } from "../../src/services/NotificationService";
-import { subscribeTopic, unsubscribeTopic } from "../../src/services/websocket";
-import { getUserSession } from "../../src/storage/AuthStorage";
-import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
 
 const formatDateTime = (dateStr?: string): string => {
   if (!dateStr) return "—";
   const d = new Date(dateStr);
   if (isNaN(d.getTime())) return dateStr;
 
+  // Custom format: "Oct 12, 10:30 AM"
   return d.toLocaleString("en-IN", {
     month: "short",
     day: "numeric",
@@ -70,36 +68,36 @@ export default function NotificationsScreen() {
   const [unreadCount, setUnreadCount] = useState(0);
 
   const loadNotifications = useCallback(
-    async (isRefresh = false, pageToFetch?: number) => {
+    async (isRefresh = false) => {
       try {
-        const targetPage = isRefresh ? 0 : (pageToFetch !== undefined ? pageToFetch : page);
         if (isRefresh) {
           setRefreshing(true);
-          setPage(0);
-        } else if (!loadingMore && targetPage === 0) {
+          if (page !== 0) {
+            setPage(0);
+            return;
+          }
+        } else if (!loadingMore) {
           setLoading(true);
         }
 
-        const response = await getMyNotifications(targetPage, 20);
-        const newNotifs = response.content || [];
+        const currentPage = isRefresh ? 0 : page;
+        const response = await getMyNotifications(currentPage, 20);
 
-        setNotifications((prev) => {
-          const combined = isRefresh ? newNotifs : [...prev, ...newNotifs];
-          // Deduplicate by notification id
-          const seen = new Set<string>();
-          const uniqueList: NotificationResponse[] = [];
-          for (const item of combined) {
-            const key = String(item.id);
-            if (!seen.has(key)) {
-              seen.add(key);
-              uniqueList.push(item);
-            }
-          }
-          setUnreadCount(uniqueList.filter((n) => !n.read).length);
-          return uniqueList;
-        });
+        const newNotifs = response.content;
+
+        if (isRefresh) {
+          setNotifications(newNotifs);
+        } else {
+          setNotifications((prev) => [...prev, ...newNotifs]);
+        }
 
         setHasMore(!response.last);
+
+        // Calculate unread from the fresh list
+        const allList = isRefresh
+          ? newNotifs
+          : [...notifications, ...newNotifs];
+        setUnreadCount(allList.filter((n) => !n.read).length);
       } catch (err: any) {
         Toast.show({
           type: "error",
@@ -112,66 +110,12 @@ export default function NotificationsScreen() {
         setLoadingMore(false);
       }
     },
-    [page, loadingMore],
+    [page, notifications, loadingMore],
   );
 
   useEffect(() => {
-    let active = true;
-
-    const run = async () => {
-      if (active) {
-        await loadNotifications(false, page);
-      }
-    };
-
-    void run();
-
-    return () => {
-      active = false;
-    };
-  }, [page]); 
-
-  useEffect(() => {
-    let active = true;
-
-    const setupWs = async () => {
-      const session = await getUserSession();
-      if (!active || !session?.id) return;
-
-      const notifTopic = `/topic/notifications/${session.id}`;
-      try {
-        await subscribeTopic(notifTopic, (message: unknown) => {
-          if (!active) return;
-          const newNotif = message as NotificationResponse;
-          setNotifications((prev) => {
-            if (prev.some((n) => String(n.id) === String(newNotif.id))) {
-              return prev;
-            }
-            return [newNotif, ...prev];
-          });
-          setUnreadCount((prev) => prev + 1);
-          Toast.show({
-            type: "info",
-            text1: newNotif.title || "New Notification",
-            text2: newNotif.message || "",
-          });
-        });
-      } catch (e) {
-        console.warn("Notification WS subscription error:", e);
-      }
-    };
-
-    void setupWs();
-
-    return () => {
-      active = false;
-      void getUserSession().then((session) => {
-        if (session?.id) {
-          unsubscribeTopic(`/topic/notifications/${session.id}`);
-        }
-      });
-    };
-  }, []);
+    loadNotifications();
+  }, [page]); // Load when page changes
 
   const handleLoadMore = () => {
     if (hasMore && !loadingMore && !loading && !refreshing) {
@@ -184,11 +128,12 @@ export default function NotificationsScreen() {
     try {
       await markNotificationAsRead(id);
 
+      // Update local state
       setNotifications((prev) =>
         prev.map((n) => (n.id === id ? { ...n, read: true } : n)),
       );
       setUnreadCount((prev) => Math.max(0, prev - 1));
-    } catch {
+    } catch (err) {
       Toast.show({ type: "error", text1: "Failed to mark as read" });
     }
   };
@@ -203,10 +148,12 @@ export default function NotificationsScreen() {
         type: "success",
         text1: "All notifications marked as read",
       });
-    } catch {
+    } catch (err) {
       Toast.show({ type: "error", text1: "Failed to update notifications" });
     }
   };
+
+  // ── Render Card ─────────────────────────────────────────────────────────────
 
   const renderItem = ({ item }: { item: NotificationResponse }) => {
     const isUnread = !item.read;
@@ -255,29 +202,20 @@ export default function NotificationsScreen() {
     );
   };
 
-  if (loading && page === 0) {
-    return (
-      <LoadingIndicator
-        message="Loading Notifications..."
-        color="#8B5CF6"
-        fullScreen={true}
-        variant="all"
-      />
-    );
-  }
+  // ── Main Render ─────────────────────────────────────────────────────────────
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="light-content" backgroundColor="#0F0A1E" />
 
-      {}
+      {/* Header */}
       <LinearGradient
         colors={["#0F0A1E", "#1A1040"]}
         style={styles.header}
         start={{ x: 0, y: 0 }}
         end={{ x: 0, y: 1 }}
       >
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => (router.canGoBack() ? router.back() : router.replace("/patient/home"))} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={22} color="#fff" />
         </TouchableOpacity>
 
@@ -296,12 +234,17 @@ export default function NotificationsScreen() {
             <Ionicons name="checkmark-done" size={20} color="#6C63FF" />
           </TouchableOpacity>
         ) : (
-          <View style={{ width: 38 }} /> 
+          <View style={{ width: 38 }} /> /* Spacer */
         )}
       </LinearGradient>
 
-      {}
-      {notifications.length === 0 ? (
+      {/* Body */}
+      {loading && page === 0 ? (
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color="#6C63FF" />
+          <Text style={styles.loadingText}>Loading notifications…</Text>
+        </View>
+      ) : notifications.length === 0 ? (
         <View style={styles.center}>
           <View style={styles.emptyIcon}>
             <Ionicons
@@ -312,7 +255,7 @@ export default function NotificationsScreen() {
           </View>
           <Text style={styles.emptyTitle}>No Notifications</Text>
           <Text style={styles.emptySubtitle}>
-            You&apos;re all caught up! New updates regarding your appointments and
+            You're all caught up! New updates regarding your appointments and
             records will appear here.
           </Text>
           <TouchableOpacity
@@ -326,7 +269,7 @@ export default function NotificationsScreen() {
       ) : (
         <FlatList
           data={notifications}
-          keyExtractor={(item, index) => (item?.id ? `notif-${item.id}` : `notif-idx-${index}`)}
+          keyExtractor={(item) => item.id}
           renderItem={renderItem}
           contentContainerStyle={styles.listContainer}
           showsVerticalScrollIndicator={false}
@@ -357,12 +300,15 @@ export default function NotificationsScreen() {
   );
 }
 
+// ─── Styles ───────────────────────────────────────────────────────────────────
+
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: "#0F0A1E",
   },
 
+  // Header
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -402,6 +348,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
 
+  // Center states
   center: {
     flex: 1,
     alignItems: "center",
@@ -452,18 +399,20 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 
+  // List
   listContainer: {
     padding: 16,
     paddingBottom: 32,
     gap: 12,
   },
 
+  // Card
   card: {
     flexDirection: "row",
     backgroundColor: "#1C1535",
     borderRadius: 16,
     padding: 16,
-    paddingRight: 12, 
+    paddingRight: 12, // slightly less for unread dot
     gap: 12,
     borderWidth: 1,
     borderColor: "#2D2550",

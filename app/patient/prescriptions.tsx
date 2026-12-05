@@ -21,8 +21,10 @@ import { getMyPatientProfile } from "../../src/services/PatientService";
 import {
   getPatientPrescriptions,
   PrescriptionResponse,
+  PrescriptionMedicineResponse,
 } from "../../src/services/PrescriptionService";
-import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
 
 const formatDate = (dateStr?: string): string => {
   if (!dateStr) return "—";
@@ -34,6 +36,8 @@ const formatDate = (dateStr?: string): string => {
     day: "numeric",
   });
 };
+
+// ─── Detail Modal ─────────────────────────────────────────────────────────────
 
 interface DetailModalProps {
   prescription: PrescriptionResponse | null;
@@ -57,9 +61,9 @@ const DetailModal: React.FC<DetailModalProps> = ({
     >
       <View style={styles.modalOverlay}>
         <View style={styles.modalSheet}>
-          {}
+          {/* Header */}
           <LinearGradient
-            colors={["#6C63FF", "#8B5CF6"]}
+            colors={["#0F766E", "#0D9488"]}
             style={styles.modalHeader}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
@@ -79,7 +83,7 @@ const DetailModal: React.FC<DetailModalProps> = ({
                 style={styles.modalCloseBtn}
                 accessibilityLabel="Close Prescription Detail"
               >
-                <Ionicons name="close" size={22} color="#fff" />
+                <Ionicons name="close" size={22} color="#0F172A" />
               </TouchableOpacity>
             </View>
           </LinearGradient>
@@ -89,17 +93,17 @@ const DetailModal: React.FC<DetailModalProps> = ({
             contentContainerStyle={{ paddingBottom: 32 }}
             showsVerticalScrollIndicator={false}
           >
-            {}
+            {/* Info Section */}
             <View style={styles.detailHeaderCard}>
               <View style={styles.detailHeaderRow}>
-                <Ionicons name="person-outline" size={16} color="#6C63FF" />
+                <Ionicons name="person-outline" size={16} color="#0F766E" />
                 <Text style={styles.detailHeaderLabel}>Doctor:</Text>
                 <Text style={styles.detailHeaderValue}>
                   {prescription.doctorName || "—"}
                 </Text>
               </View>
               <View style={styles.detailHeaderRow}>
-                <Ionicons name="calendar-outline" size={16} color="#6C63FF" />
+                <Ionicons name="calendar-outline" size={16} color="#0F766E" />
                 <Text style={styles.detailHeaderLabel}>Date:</Text>
                 <Text style={styles.detailHeaderValue}>
                   {formatDate(prescription.prescriptionDate)}
@@ -112,7 +116,7 @@ const DetailModal: React.FC<DetailModalProps> = ({
                   <Ionicons
                     name="information-circle-outline"
                     size={16}
-                    color="#6C63FF"
+                    color="#0F766E"
                   />
                   <Text style={styles.detailHeaderLabel}>Notes:</Text>
                   <Text style={[styles.detailHeaderValue, { flex: 1 }]}>
@@ -122,7 +126,7 @@ const DetailModal: React.FC<DetailModalProps> = ({
               ) : null}
             </View>
 
-            {}
+            {/* Medicines List */}
             <Text style={styles.sectionLabel}>PRESCRIBED MEDICINES</Text>
             {prescription.medicines && prescription.medicines.length > 0 ? (
               <View style={styles.medicinesContainer}>
@@ -133,7 +137,7 @@ const DetailModal: React.FC<DetailModalProps> = ({
                         <Ionicons
                           name="flask-outline"
                           size={16}
-                          color="#A78BFA"
+                          color="#0F766E"
                         />
                       </View>
                       <Text style={styles.medicineName}>
@@ -182,6 +186,8 @@ const DetailModal: React.FC<DetailModalProps> = ({
   );
 };
 
+// ─── Prescription Card ────────────────────────────────────────────────────────
+
 interface PrescriptionCardProps {
   prescription: PrescriptionResponse;
   onPress: () => void;
@@ -207,10 +213,10 @@ const PrescriptionCard: React.FC<PrescriptionCardProps> = ({
     >
       <View style={styles.cardLeft}>
         <LinearGradient
-          colors={["#6C63FF22", "#8B5CF622"]}
+          colors={["#0F766E22", "#0D948822"]}
           style={styles.cardIcon}
         >
-          <Ionicons name="medical-outline" size={22} color="#6C63FF" />
+          <Ionicons name="medical-outline" size={22} color="#0F766E" />
         </LinearGradient>
       </View>
 
@@ -239,17 +245,19 @@ const PrescriptionCard: React.FC<PrescriptionCardProps> = ({
 
         <View style={styles.cardFooter}>
           <Text style={styles.cardMedicineCount}>
-            <Ionicons name="flask-outline" size={12} color="#A78BFA" />{" "}
+            <Ionicons name="flask-outline" size={12} color="#0F766E" />{" "}
             {medicineCount} {medicineCount === 1 ? "Medicine" : "Medicines"}
           </Text>
           <Text style={styles.cardViewMore}>
-            View <Ionicons name="chevron-forward" size={12} color="#6C63FF" />
+            View <Ionicons name="chevron-forward" size={12} color="#0F766E" />
           </Text>
         </View>
       </View>
     </TouchableOpacity>
   );
 };
+
+// ─── Main Screen ──────────────────────────────────────────────────────────────
 
 export default function PrescriptionsScreen() {
   const router = useRouter();
@@ -297,19 +305,7 @@ export default function PrescriptionsScreen() {
   }, []);
 
   useEffect(() => {
-    let active = true;
-
-    const run = async () => {
-      if (active) {
-        await loadPrescriptions();
-      }
-    };
-
-    void run();
-
-    return () => {
-      active = false;
-    };
+    loadPrescriptions();
   }, [loadPrescriptions]);
 
   const handleCardPress = (prescription: PrescriptionResponse) => {
@@ -317,34 +313,25 @@ export default function PrescriptionsScreen() {
     setModalVisible(true);
   };
 
-  if (loading) {
-    return (
-      <LoadingIndicator
-        message="Loading Prescriptions..."
-        color="#8B5CF6"
-        fullScreen={true}
-        variant="all"
-      />
-    );
-  }
+  // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="light-content" backgroundColor="#0F0A1E" />
+      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
 
-      {}
+      {/* Header */}
       <LinearGradient
-        colors={["#0F0A1E", "#1A1040"]}
+        colors={["#FFFFFF", "#F8FAFC"]}
         style={styles.header}
         start={{ x: 0, y: 0 }}
         end={{ x: 0, y: 1 }}
       >
         <TouchableOpacity
-          onPress={() => router.back()}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace("/patient/home"))}
           style={styles.backBtn}
           accessibilityLabel="Go back"
         >
-          <Ionicons name="arrow-back" size={22} color="#fff" />
+          <Ionicons name="arrow-back" size={22} color="#0F172A" />
         </TouchableOpacity>
         <View style={styles.headerCenter}>
           <Text style={styles.headerTitle}>Prescriptions</Text>
@@ -358,14 +345,20 @@ export default function PrescriptionsScreen() {
           style={styles.refreshHeaderBtn}
           accessibilityLabel="Refresh prescriptions"
         >
-          <Ionicons name="refresh-outline" size={20} color="#A78BFA" />
+          <Ionicons name="refresh-outline" size={20} color="#0F766E" />
         </TouchableOpacity>
       </LinearGradient>
 
-      {prescriptions.length === 0 ? (
+      {/* Body */}
+      {loading ? (
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color="#0F766E" />
+          <Text style={styles.loadingText}>Loading prescriptions…</Text>
+        </View>
+      ) : prescriptions.length === 0 ? (
         <View style={styles.center}>
           <View style={styles.emptyIcon}>
-            <Ionicons name="medical-outline" size={48} color="#4B5563" />
+            <Ionicons name="medical-outline" size={48} color="#94A3B8" />
           </View>
           <Text style={styles.emptyTitle}>No Prescriptions</Text>
           <Text style={styles.emptySubtitle}>
@@ -377,7 +370,7 @@ export default function PrescriptionsScreen() {
             onPress={() => loadPrescriptions()}
             accessibilityLabel="Retry loading prescriptions"
           >
-            <Ionicons name="refresh" size={16} color="#6C63FF" />
+            <Ionicons name="refresh" size={16} color="#0F766E" />
             <Text style={styles.refreshBtnText}>Refresh</Text>
           </TouchableOpacity>
         </View>
@@ -389,8 +382,8 @@ export default function PrescriptionsScreen() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => loadPrescriptions(true)}
-              tintColor="#6C63FF"
-              colors={["#6C63FF"]}
+              tintColor="#0F766E"
+              colors={["#0F766E"]}
             />
           }
           data={prescriptions}
@@ -404,7 +397,7 @@ export default function PrescriptionsScreen() {
         />
       )}
 
-      {}
+      {/* Detail Modal */}
       <DetailModal
         prescription={selectedPrescription}
         visible={modalVisible}
@@ -416,12 +409,15 @@ export default function PrescriptionsScreen() {
   );
 }
 
+// ─── Styles ───────────────────────────────────────────────────────────────────
+
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: "#0F0A1E",
+    backgroundColor: "#FFFFFF",
   },
 
+  // Header
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -444,12 +440,12 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#fff",
+    color: "#0F172A",
     letterSpacing: 0.3,
   },
   headerSub: {
     fontSize: 12,
-    color: "#A78BFA",
+    color: "#0F766E",
     marginTop: 1,
   },
   refreshHeaderBtn: {
@@ -461,6 +457,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
 
+  // Center states
   center: {
     flex: 1,
     alignItems: "center",
@@ -469,7 +466,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   loadingText: {
-    color: "#9CA3AF",
+    color: "#64748B",
     fontSize: 14,
     marginTop: 8,
   },
@@ -485,11 +482,11 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#E5E7EB",
+    color: "#1E293B",
   },
   emptySubtitle: {
     fontSize: 13,
-    color: "#6B7280",
+    color: "#64748B",
     textAlign: "center",
     lineHeight: 20,
   },
@@ -503,29 +500,31 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     backgroundColor: "rgba(108,99,255,0.12)",
     borderWidth: 1,
-    borderColor: "#6C63FF44",
+    borderColor: "#0F766E44",
   },
   refreshBtnText: {
-    color: "#6C63FF",
+    color: "#0F766E",
     fontSize: 14,
     fontWeight: "600",
   },
 
+  // List
   listContainer: {
     padding: 16,
     paddingBottom: 32,
     gap: 12,
   },
 
+  // Card
   card: {
     flexDirection: "row",
-    backgroundColor: "#1C1535",
+    backgroundColor: "#FFFFFF",
     borderRadius: 16,
     padding: 16,
     gap: 12,
     borderWidth: 1,
-    borderColor: "#2D2550",
-    shadowColor: "#6C63FF",
+    borderColor: "#E2E8F0",
+    shadowColor: "#0F766E",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
     shadowRadius: 8,
@@ -541,7 +540,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "#6C63FF33",
+    borderColor: "#0F766E33",
   },
   cardBody: {
     flex: 1,
@@ -557,7 +556,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
     fontWeight: "700",
-    color: "#F3F4F6",
+    color: "#0F172A",
   },
   dateBadge: {
     backgroundColor: "rgba(108,99,255,0.18)",
@@ -565,16 +564,16 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#6C63FF33",
+    borderColor: "#0F766E33",
   },
   dateBadgeText: {
     fontSize: 11,
-    color: "#A78BFA",
+    color: "#0F766E",
     fontWeight: "600",
   },
   cardSummary: {
     fontSize: 13,
-    color: "#D1D5DB",
+    color: "#334155",
     marginTop: 2,
   },
   cardFooter: {
@@ -585,21 +584,22 @@ const styles = StyleSheet.create({
   },
   cardMedicineCount: {
     fontSize: 12,
-    color: "#9CA3AF",
+    color: "#64748B",
   },
   cardViewMore: {
     fontSize: 12,
-    color: "#6C63FF",
+    color: "#0F766E",
     fontWeight: "600",
   },
 
+  // Modal
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.6)",
     justifyContent: "flex-end",
   },
   modalSheet: {
-    backgroundColor: "#12102B",
+    backgroundColor: "#FFFFFF",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: "88%",
@@ -625,11 +625,11 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 17,
     fontWeight: "700",
-    color: "#fff",
+    color: "#0F172A",
   },
   modalSubtitle: {
     fontSize: 12,
-    color: "rgba(255,255,255,0.7)",
+    color: "#64748B",
     marginTop: 1,
   },
   modalCloseBtn: {
@@ -645,6 +645,7 @@ const styles = StyleSheet.create({
     paddingTop: 16,
   },
 
+  // Detail Header Info
   detailHeaderCard: {
     backgroundColor: "rgba(108,99,255,0.08)",
     borderRadius: 12,
@@ -660,19 +661,20 @@ const styles = StyleSheet.create({
   },
   detailHeaderLabel: {
     fontSize: 13,
-    color: "#9CA3AF",
+    color: "#64748B",
     width: 50,
   },
   detailHeaderValue: {
     fontSize: 14,
-    color: "#E5E7EB",
+    color: "#1E293B",
     fontWeight: "500",
   },
 
+  // Medicines List
   sectionLabel: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#9CA3AF",
+    color: "#64748B",
     letterSpacing: 1.2,
     marginBottom: 12,
     marginTop: 24,
@@ -681,11 +683,11 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   medicineCard: {
-    backgroundColor: "#1C1535",
+    backgroundColor: "#FFFFFF",
     borderRadius: 14,
     padding: 16,
     borderWidth: 1,
-    borderColor: "#2D2550",
+    borderColor: "#E2E8F0",
   },
   medicineHeader: {
     flexDirection: "row",
@@ -704,7 +706,7 @@ const styles = StyleSheet.create({
   medicineName: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#F3F4F6",
+    color: "#0F172A",
     flex: 1,
   },
   medicineDetailsRow: {
@@ -720,28 +722,28 @@ const styles = StyleSheet.create({
   },
   medicineDetailLabel: {
     fontSize: 11,
-    color: "#9CA3AF",
+    color: "#64748B",
     marginBottom: 2,
   },
   medicineDetailValue: {
     fontSize: 13,
-    color: "#E5E7EB",
+    color: "#1E293B",
     fontWeight: "600",
   },
   medicineInstructionRow: {
     marginTop: 12,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "#2D2550",
+    borderTopColor: "#E2E8F0",
   },
   medicineInstructionText: {
     fontSize: 13,
-    color: "#A78BFA",
+    color: "#0F766E",
     fontStyle: "italic",
     lineHeight: 18,
   },
   noMedicinesText: {
-    color: "#6B7280",
+    color: "#64748B",
     fontSize: 14,
     fontStyle: "italic",
     textAlign: "center",

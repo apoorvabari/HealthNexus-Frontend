@@ -1,17 +1,21 @@
-import React, { useEffect } from "react";
-import { SafeAreaView } from 'react-native-safe-area-context';
-
-import { View, Text, StyleSheet, ActivityIndicator } from "react-native";
+import React, { useEffect, useState } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  ActivityIndicator,
+  SafeAreaView,
+} from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import Toast from "react-native-toast-message";
 
-import { clearSession, getUserSession } from "../src/storage/AuthStorage";
+import { clearSession } from "../src/storage/AuthStorage";
 import { logout } from "../src/services/UserService";
-import LoadingIndicator from "../src/components/ui/LoadingIndicator";
 
 export default function LogoutScreen() {
   const router = useRouter();
   const { role: queryRole } = useLocalSearchParams<{ role?: string }>();
+  const [loading, setLoading] = useState(true);
 
   const roleKey = (queryRole || "").toLowerCase().trim();
 
@@ -47,21 +51,13 @@ export default function LogoutScreen() {
       portalBadge: "RECEPTION DESK",
       accentColor: "#4F46E5",
     };
-  } else if (roleKey === "admin") {
-    theme = {
-      bgColor: "#F0FDFA",
-      badgeBg: "#CCFBF1",
-      badgeColor: "#0F766E",
-      portalBadge: "ADMIN CONTROL CENTER",
-      accentColor: "#0F766E",
-    };
   }
 
   useEffect(() => {
     const performLogout = async () => {
       try {
-        const session = await getUserSession();
-        const response = await logout(session?.email || "");
+        setLoading(true);
+        const response = await logout();
 
         await clearSession();
 
@@ -81,14 +77,17 @@ export default function LogoutScreen() {
         });
         router.replace("/select-portal");
       } finally {
+        setLoading(false);
       }
     };
 
     performLogout();
-  }, [router, theme.portalBadge]);
+  }, []);
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.bgColor }]}>
+    <SafeAreaView
+      style={[styles.container, { backgroundColor: theme.bgColor }]}
+    >
       <View style={styles.card}>
         <View style={[styles.badge, { backgroundColor: theme.badgeBg }]}>
           <Text style={[styles.badgeText, { color: theme.badgeColor }]}>
@@ -101,10 +100,10 @@ export default function LogoutScreen() {
           Clearing session security tokens and workspace data...
         </Text>
 
-        <LoadingIndicator
-          message="Signing out safely..."
+        <ActivityIndicator
+          size="large"
           color={theme.accentColor}
-          variant="all"
+          style={styles.spinner}
         />
       </View>
     </SafeAreaView>

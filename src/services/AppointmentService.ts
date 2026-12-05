@@ -15,13 +15,6 @@ export interface AppointmentRequest {
   reasonForVisit?: string;
 }
 
-export interface PatientAppointmentRequest {
-  appointmentDate?: string;
-  appointmentTime?: string;
-  consultationMode?: string;
-  remarks?: string;
-}
-
 export interface AppointmentResponse {
   id: string;
   appointmentNumber?: string;
@@ -39,10 +32,8 @@ export interface AppointmentResponse {
   appointmentTime?: string;
   appointmentType?: string;
   appointmentStatus?: string;
-  status?: string;
   consultationMode?: string;
   remarks?: string;
-  reasonForVisit?: string;
   message?: string;
   createdAt?: string;
   doctorSpecialization?: string;
@@ -55,54 +46,22 @@ export interface AppointmentResponse {
 export const createAppointment = async (
   data: AppointmentRequest,
 ): Promise<AppointmentResponse> => {
+  if (!data.appointmentType) {
+    throw new Error("Please select an appointment type.");
+  }
   const payload = {
     ...data,
-    remarks: data.remarks ?? data.reasonForVisit,
-    appointmentType: data.appointmentType || "WALK_IN",
-    consultationMode: data.consultationMode || "OPD",
+    remarks: data.remarks || data.reasonForVisit,
+    appointmentType: data.appointmentType,
+    consultationMode:
+      data.consultationMode ||
+      (data.appointmentType === "ONLINE" ? "VIDEO" : "OPD"),
   };
-
-  const headers: Record<string, string> = {};
-  if (data?.hospitalId) {
-    headers["X-Hospital-Id"] = data.hospitalId;
-  }
-
   const response = await api.post<AppointmentResponse>(
     "/api/appointments",
     payload,
-    { headers }
   );
-
   return response.data;
-};
-
-export const getAvailableSlots = async (
-  doctorId: string,
-  date: string,
-): Promise<string[]> => {
-  if (!doctorId || !date) {
-    return [];
-  }
-
-  const response = await api.get<string[]>(
-    "/api/appointments/slots",
-    {
-      params: {
-        doctorId,
-        date,
-      },
-    },
-  );
-
-  /*
-   * Backend returns LocalTime as HH:mm:ss.
-   * The UI uses HH:mm.
-   *
-   * Normalize here so every portal uses the same format.
-   */
-  return (response.data ?? []).map((time) =>
-    String(time).slice(0, 5),
-  );
 };
 
 export const getAppointmentById = async (
@@ -111,17 +70,11 @@ export const getAppointmentById = async (
   const response = await api.get<AppointmentResponse>(
     `/api/appointments/${id}`,
   );
-
   return response.data;
 };
 
-export const getAllAppointments = async (): Promise<
-  AppointmentResponse[]
-> => {
-  const response = await api.get<AppointmentResponse[]>(
-    "/api/appointments",
-  );
-
+export const getAllAppointments = async (): Promise<AppointmentResponse[]> => {
+  const response = await api.get<AppointmentResponse[]>("/api/appointments");
   return response.data;
 };
 
@@ -133,36 +86,11 @@ export const updateAppointment = async (
     `/api/appointments/${id}`,
     data,
   );
-
   return response.data;
 };
 
-/*
- * Patient-specific update endpoint.
- *
- * IMPORTANT:
- * Patients must NOT use PUT /api/appointments/{id}.
- * That endpoint is for ADMIN/RECEPTIONIST.
- */
-export const updateAppointmentAsPatient = async (
-  id: string,
-  data: PatientAppointmentRequest,
-): Promise<AppointmentResponse> => {
-  const response = await api.put<AppointmentResponse>(
-    `/api/appointments/patient/${id}`,
-    data,
-  );
-
-  return response.data;
-};
-
-export const deleteAppointment = async (
-  id: string,
-): Promise<string> => {
-  const response = await api.delete<string>(
-    `/api/appointments/${id}`,
-  );
-
+export const deleteAppointment = async (id: string): Promise<string> => {
+  const response = await api.delete<string>(`/api/appointments/${id}`);
   return response.data;
 };
 
@@ -172,7 +100,6 @@ export const getTodayAppointments = async (): Promise<
   const response = await api.get<AppointmentResponse[]>(
     "/api/appointments/today",
   );
-
   return response.data;
 };
 
@@ -182,7 +109,6 @@ export const getAppointmentsByDoctor = async (
   const response = await api.get<AppointmentResponse[]>(
     `/api/appointments/doctor/${doctorId}`,
   );
-
   return response.data;
 };
 
@@ -192,54 +118,15 @@ export const getAppointmentsByPatient = async (
   const response = await api.get<AppointmentResponse[]>(
     `/api/appointments/patient/${patientId}`,
   );
-
   return response.data;
 };
 
-export const getDoctorQueueStatus = async (
+export const getAvailableSlots = async (
   doctorId: string,
-  date?: string
-): Promise<any> => {
-  const response = await api.get(`/api/queue/doctor/${doctorId}`, {
-    params: { date: date || new Date().toISOString().split("T")[0] },
-  });
+  date: string,
+): Promise<string[]> => {
+  const response = await api.get<string[]>(
+    `/api/appointments/slots?doctorId=${doctorId}&date=${date}`,
+  );
   return response.data;
 };
-
-export const addWalkInToQueue = async (data: {
-  patientId: string;
-  doctorId: string;
-  departmentId?: string;
-  reason?: string;
-}): Promise<any> => {
-  const response = await api.post("/api/appointments", {
-    ...data,
-    appointmentType: "WALK_IN",
-    remarks: data.reason || "Walk-in Consultation",
-    appointmentDate: new Date().toISOString().split("T")[0],
-  });
-  return response.data;
-};
-
-export const getAppointmentsByReceptionist = async (): Promise<AppointmentResponse[]> => {
-  const response = await api.get<AppointmentResponse[]>("/api/appointments");
-  return response.data;
-};
-
-export const AppointmentService = {
-  createAppointment,
-  getAvailableSlots,
-  getAppointmentById,
-  getAllAppointments,
-  updateAppointment,
-  updateAppointmentAsPatient,
-  deleteAppointment,
-  getTodayAppointments,
-  getAppointmentsByDoctor,
-  getAppointmentsByPatient,
-  getAppointmentsByReceptionist,
-  getDoctorQueueStatus,
-  addWalkInToQueue,
-};
-
-export default AppointmentService;

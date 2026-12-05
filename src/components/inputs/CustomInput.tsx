@@ -1,19 +1,40 @@
-
 import React from "react";
-import { View, Text, TextInput, StyleSheet, TextInputProps, Platform } from "react-native";
+import {
+  View,
+  Text,
+  TextInput,
+  StyleSheet,
+  TextInputProps,
+} from "react-native";
 
 export interface CustomInputProps extends TextInputProps {
   label?: string;
   error?: string;
   darkTheme?: boolean;
-  containerStyle?: any;
+  isDate?: boolean;
+  isTime?: boolean;
 }
 
-export default function CustomInput({ label, error, style, darkTheme = true, containerStyle, ...props }: CustomInputProps) {
+export default function CustomInput({
+  label,
+  error,
+  style,
+  darkTheme = true,
+  isDate,
+  isTime,
+  ...props
+}: CustomInputProps) {
+  const defaultId = label
+    ? label.toLowerCase().replace(/[^a-z0-9]/g, "-")
+    : undefined;
+
   return (
-    <View style={[styles.container, containerStyle]}>
+    <View style={styles.container}>
       {label ? (
-        <Text style={[styles.label, darkTheme ? styles.labelDark : null]} numberOfLines={1}>
+        <Text
+          style={[styles.label, darkTheme ? styles.labelDark : null]}
+          nativeID={`${defaultId}-label`}
+        >
           {label}
         </Text>
       ) : null}
@@ -25,6 +46,11 @@ export default function CustomInput({ label, error, style, darkTheme = true, con
           style,
         ]}
         placeholderTextColor={darkTheme ? "#94A3B8" : "#94A3B8"}
+        nativeID={defaultId}
+        aria-labelledby={defaultId ? `${defaultId}-label` : undefined}
+        {...(defaultId ? ({ name: defaultId } as any) : {})}
+        {...(isDate ? ({ type: "date" } as any) : {})}
+        {...(isTime ? ({ type: "time" } as any) : {})}
         {...props}
       />
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
@@ -40,11 +66,11 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#1E293B",
+    color: "#334155",
     marginBottom: 6,
   },
   labelDark: {
-    color: "#1E293B",
+    color: "#334155",
   },
   input: {
     backgroundColor: "#FFFFFF",
@@ -52,16 +78,13 @@ const styles = StyleSheet.create({
     borderColor: "#CBD5E1",
     borderRadius: 12,
     paddingHorizontal: 16,
-    paddingVertical: Platform.OS === "android" ? 9 : 13,
-    minHeight: 48,
+    paddingVertical: 13,
     fontSize: 15,
     color: "#0F172A",
-    width: "100%",
-    textAlignVertical: "center",
   },
   inputDark: {
-    backgroundColor: "#FFFFFF",
-    borderColor: "#CBD5E1",
+    backgroundColor: "rgba(255, 255, 255, 0.7)",
+    borderColor: "rgba(0, 0, 0, 0.1)",
     color: "#0F172A",
   },
   inputError: {
@@ -69,7 +92,7 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 12,
-    color: "#DC2626",
+    color: "#F87171",
     marginTop: 4,
   },
 });

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -28,6 +28,7 @@ export interface ConsentAppointmentDetails {
 interface ConsentModalProps {
   visible: boolean;
   type: ConsentType;
+  doctorId?: string;
   title: string;
   description: string;
   appointmentDetails?: ConsentAppointmentDetails;
@@ -39,6 +40,7 @@ interface ConsentModalProps {
 const ConsentModal: React.FC<ConsentModalProps> = ({
   visible,
   type,
+  doctorId,
   title,
   description,
   appointmentDetails,
@@ -51,32 +53,35 @@ const ConsentModal: React.FC<ConsentModalProps> = ({
   const [updating, setUpdating] = useState(false);
   const [termsChecked, setTermsChecked] = useState(false);
 
-  const checkExistingConsent = useCallback(async () => {
-    await Promise.resolve();
-    setTermsChecked(false);
+  useEffect(() => {
+    if (visible) {
+      setTermsChecked(false);
+      checkExistingConsent();
+    }
+  }, [visible, type]);
+
+  const checkExistingConsent = async () => {
     setLoading(true);
     try {
       const consent = await getConsentByType(type);
       setStatus(consent.status);
-    } catch {
+      // Removed auto-skip: patient must actively accept for each new appointment booking
+    } catch (err: any) {
+      // 404 means no consent found, which is expected for first time
       setStatus(null);
     } finally {
       setLoading(false);
     }
-  }, [type]);
-
-  useEffect(() => {
-    if (!visible) return;
-
-    queueMicrotask(() => {
-      void checkExistingConsent();
-    });
-  }, [visible, checkExistingConsent]);
+  };
 
   const handleUpdate = async (newStatus: ConsentStatus) => {
     try {
       setUpdating(true);
-      await updateConsent({ consentType: type, status: newStatus });
+      await updateConsent({
+        consentType: type,
+        status: newStatus,
+        ...(doctorId ? { doctorId } : {}),
+      });
       Toast.show({
         type: newStatus === "GRANTED" ? "success" : "info",
         text1: newStatus === "GRANTED" ? "Consent Granted" : "Consent Declined",

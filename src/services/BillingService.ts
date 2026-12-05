@@ -1,5 +1,10 @@
 import api from "./api";
 
+
+// =========================================================
+// BILLING RESPONSE
+// =========================================================
+
 export interface BillingResponse {
   id: string;
 
@@ -24,6 +29,11 @@ export interface BillingResponse {
   paymentDate: string | null;
 }
 
+
+// =========================================================
+// GET PATIENT BILLINGS
+// =========================================================
+
 export const getPatientBillings = async (
   patientId: string,
 ): Promise<BillingResponse[]> => {
@@ -35,6 +45,11 @@ export const getPatientBillings = async (
 
   return response.data;
 };
+
+
+// =========================================================
+// PAY BILLING
+// =========================================================
 
 export const payBilling = async (
   billingId: string,
@@ -52,6 +67,11 @@ export const payBilling = async (
   return response.data;
 };
 
+
+// =========================================================
+// GET BILLING BY ID
+// =========================================================
+
 export const getBillingById = async (
   billingId: string,
 ): Promise<BillingResponse> => {
@@ -63,6 +83,11 @@ export const getBillingById = async (
 
   return response.data;
 };
+
+
+// =========================================================
+// GET RECEIPT PDF
+// =========================================================
 
 export const getBillingReceipt = async (
   billingId: string,
@@ -76,24 +101,5 @@ export const getBillingReceipt = async (
       },
     );
 
-  return response.data;
-};
-
-export const getBillingByAppointmentId = async (
-  appointmentId: string,
-): Promise<BillingResponse> => {
-  const response = await api.get<BillingResponse>(
-    `/api/billing/appointment/${appointmentId}`,
-  );
-  return response.data;
-};
-
-export const generateInvoice = async (
-  appointmentId: string,
-): Promise<BillingResponse> => {
-  const response = await api.post<BillingResponse>(
-    "/api/billing/generate",
-    { appointmentId },
-  );
   return response.data;
 };

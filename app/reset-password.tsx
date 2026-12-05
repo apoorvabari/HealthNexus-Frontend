@@ -1,125 +1,314 @@
-import React, { useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
+import React, { useState, useEffect } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  SafeAreaView,
+} from "react-native";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import Toast from "react-native-toast-message";
+import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
+
 import CustomInput from "../src/components/inputs/CustomInput";
 import PasswordInput from "../src/components/inputs/PasswordInput";
 import PrimaryButton from "../src/components/buttons/PrimaryButton";
 import { resetPassword, verifyResetToken } from "../src/services/UserService";
-import LoadingIndicator from "../src/components/ui/LoadingIndicator";
 
 export default function ResetPasswordScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ token?: string; email?: string }>();
-  const [email, setEmail] = useState(params.email || "");
-  const [token] = useState(params.token || "");
+  const { token: queryToken, email: queryEmail } = useLocalSearchParams<{
+    token?: string;
+    email?: string;
+  }>();
+
+  const [email, setEmail] = useState(queryEmail || "");
+  const [token, setToken] = useState(queryToken || "");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [verifying, setVerifying] = useState(true);
-  const [isTokenValid, setIsTokenValid] = useState(false);
-  const [error, setError] = useState("");
+  const [tokenStatus, setTokenStatus] = useState<"checking" | "valid" | "invalid" | "idle">(
+    queryToken ? "checking" : "idle",
+  );
+  const [errors, setErrors] = useState({
+    email: "",
+    token: "",
+    newPassword: "",
+    confirmPassword: "",
+  });
 
-  React.useEffect(() => {
-    const checkToken = async () => {
-      if (!token) {
-        setError("Missing password reset token. Please request a new link.");
-        setVerifying(false);
-        return;
-      }
-      try {
-        const res = await verifyResetToken(token);
-        if (res.valid) {
-          setIsTokenValid(true);
-        } else {
-          setError("This password reset link is invalid or has expired.");
-        }
-      } catch {
-        setError("Unable to verify reset token. Please try again.");
-      } finally {
-        setVerifying(false);
-      }
-    };
-    void checkToken();
-  }, [token]);
+  useEffect(() => {
+    if (queryEmail) setEmail(queryEmail);
+    if (queryToken) {
+      setToken(queryToken);
+      setTokenStatus("checking");
+      verifyResetToken(queryToken)
+        .then((res) => {
+          setTokenStatus(res?.valid ? "valid" : "invalid");
+        })
+        .catch(() => {
+          setTokenStatus("invalid");
+        });
+    }
+  }, [queryToken, queryEmail]);
 
   const handleSubmit = async () => {
-    setError("");
-    if (!email.trim() || !token) {
-      setError("This reset link is incomplete. Please request a new link.");
-      return;
+    let valid = true;
+    const newErrors = { email: "", token: "", newPassword: "", confirmPassword: "" };
+
+    if (!email.trim()) {
+      newErrors.email = "Email is required.";
+      valid = false;
+    } else if (!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email.trim())) {
+      newErrors.email = "Enter a valid email address.";
+      valid = false;
     }
-    if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@#$%^&+=!]).{4,20}$/.test(newPassword)) {
-      setError("Password must be 4-20 characters with uppercase, lowercase, number and symbol.");
-      return;
+
+    if (!token.trim()) {
+      newErrors.token = "Reset token is required.";
+      valid = false;
     }
-    if (newPassword !== confirmPassword) {
-      setError("Passwords do not match.");
-      return;
+
+    if (!newPassword) {
+      newErrors.newPassword = "New password is required.";
+      valid = false;
+    } else if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,64}$/.test(newPassword)) {
+      newErrors.newPassword = "8–64 chars: uppercase, lowercase, number & symbol.";
+      valid = false;
     }
+
+    if (!confirmPassword) {
+      newErrors.confirmPassword = "Confirm password is required.";
+      valid = false;
+    } else if (newPassword !== confirmPassword) {
+      newErrors.confirmPassword = "Passwords do not match.";
+      valid = false;
+    }
+
+    setErrors(newErrors);
+    if (!valid) return;
 
     try {
       setLoading(true);
-      await resetPassword({ email: email.trim(), token, newPassword, confirmPassword });
-      Toast.show({ type: "success", text1: "Password Reset", text2: "Your password has been updated." });
-      router.replace("/login");
-    } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || "Unable to reset password.");
+      await resetPassword({
+        email: email.trim(),
+        token: token.trim(),
+        newPassword,
+        confirmPassword,
+      });
+
+      Toast.show({
+        type: "success",
+        text1: "Password Reset Successful",
+        text2: "Your password has been updated. Please sign in.",
+      });
+
+      setTimeout(() => router.replace("/select-portal"), 1200);
+    } catch (error: any) {
+      const message =
+        error?.response?.data?.message ||
+        error?.message ||
+        "Failed to reset password.";
+      Toast.show({
+        type: "error",
+        text1: "Reset Failed",
+        text2: message,
+      });
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <LinearGradient colors={["#F0FDFA", "#EFF6FF", "#F8FAFC"]} style={styles.container}>
-        <View style={styles.card}>
-          <View style={styles.icon}><Ionicons name="lock-closed" size={26} color="#0F766E" /></View>
-          <Text style={styles.title}>Create New Password</Text>
-          <Text style={styles.subtitle}>Set a secure password for your HealthNexus account.</Text>
-          {verifying ? (
-            <LoadingIndicator
-              message="Verifying password reset link..."
-              color="#0F766E"
-              variant="all"
-            />
-          ) : !isTokenValid ? (
-            <View style={{ alignItems: "center", marginVertical: 16 }}>
-              <Text style={styles.error}>{error || "This reset link is invalid or expired."}</Text>
-              <TouchableOpacity onPress={() => router.replace("/login")} style={[styles.button, { backgroundColor: "#0F766E", paddingVertical: 12, paddingHorizontal: 24, borderRadius: 12, marginTop: 12 }]}>
-                <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Return to Login</Text>
-              </TouchableOpacity>
+    <SafeAreaView style={styles.safeArea}>
+      <LinearGradient
+        colors={["#F8FAFC", "#F1F5F9", "#E2E8F0"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.gradientContainer}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={styles.keyboardView}
+        >
+          <ScrollView
+            contentContainerStyle={styles.scrollContent}
+            showsVerticalScrollIndicator={false}
+          >
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={() => router.replace("/select-portal")}
+              activeOpacity={0.75}
+            >
+              <Ionicons name="arrow-back" size={16} color="#475569" />
+              <Text style={styles.backText}>Back to Portals</Text>
+            </TouchableOpacity>
+
+            <View style={styles.card}>
+              <Text style={styles.title}>Reset Your Password</Text>
+              <Text style={styles.subtitle}>
+                Enter your email, reset token, and new password below.
+              </Text>
+
+              {tokenStatus === "invalid" && (
+                <View style={styles.warningBanner}>
+                  <Ionicons name="alert-circle" size={18} color="#DC2626" />
+                  <Text style={styles.warningText}>
+                    This reset token is invalid or has expired. Request a new one from the login screen.
+                  </Text>
+                </View>
+              )}
+
+              <CustomInput
+                label="Email Address *"
+                placeholder="Enter your registered email"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                value={email}
+                onChangeText={(text) => {
+                  setEmail(text);
+                  setErrors({ ...errors, email: "" });
+                }}
+                error={errors.email}
+                darkTheme={true}
+              />
+
+              <CustomInput
+                label="Reset Token *"
+                placeholder="Paste your reset token"
+                autoCapitalize="none"
+                value={token}
+                onChangeText={(text) => {
+                  setToken(text);
+                  setErrors({ ...errors, token: "" });
+                }}
+                error={errors.token}
+                darkTheme={true}
+              />
+
+              <PasswordInput
+                label="New Password *"
+                placeholder="8–64 chars with Uppercase, Number & Symbol"
+                value={newPassword}
+                onChangeText={(text) => {
+                  setNewPassword(text);
+                  setErrors({ ...errors, newPassword: "" });
+                }}
+                error={errors.newPassword}
+                darkTheme={true}
+              />
+
+              <PasswordInput
+                label="Confirm New Password *"
+                placeholder="Re-enter new password"
+                value={confirmPassword}
+                onChangeText={(text) => {
+                  setConfirmPassword(text);
+                  setErrors({ ...errors, confirmPassword: "" });
+                }}
+                error={errors.confirmPassword}
+                darkTheme={true}
+              />
+
+              <PrimaryButton
+                title="Reset Password"
+                onPress={handleSubmit}
+                loading={loading}
+                style={styles.submitButton}
+              />
             </View>
-          ) : (
-            <>
-              <CustomInput label="Account Email *" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" darkTheme={false} />
-              <PasswordInput label="New Password *" value={newPassword} onChangeText={setNewPassword} placeholder="Enter new password" darkTheme={false} />
-              <PasswordInput label="Confirm Password *" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Re-enter new password" darkTheme={false} />
-              {error ? <Text style={styles.error}>{error}</Text> : null}
-              <PrimaryButton title="Update Password" onPress={handleSubmit} loading={loading} style={styles.button} />
-              <TouchableOpacity onPress={() => router.replace("/login")} style={styles.back}>
-                <Text style={styles.backText}>Back to Login</Text>
-              </TouchableOpacity>
-            </>
-          )}
-        </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </LinearGradient>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#F8FAFC" },
-  container: { flex: 1, justifyContent: "center", padding: 20 },
-  card: { width: "100%", maxWidth: 460, alignSelf: "center", backgroundColor: "#FFFFFF", borderRadius: 28, padding: 24, borderWidth: 1, borderColor: "#D9F2EF", shadowColor: "#0F766E", shadowOpacity: 0.1, shadowRadius: 20, elevation: 5 },
-  icon: { width: 56, height: 56, borderRadius: 18, backgroundColor: "#CCFBF1", alignItems: "center", justifyContent: "center", marginBottom: 16 },
-  title: { fontSize: 25, fontWeight: "800", color: "#0B1F44", marginBottom: 6 },
-  subtitle: { color: "#64748B", lineHeight: 20, marginBottom: 20 },
-  error: { color: "#DC2626", fontSize: 13, marginBottom: 12 },
-  button: { marginTop: 8 },
-  back: { alignItems: "center", paddingVertical: 14 },
-  backText: { color: "#0F766E", fontWeight: "700" },
+  safeArea: {
+    flex: 1,
+    backgroundColor: "#F8FAFC",
+  },
+  gradientContainer: {
+    flex: 1,
+  },
+  keyboardView: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    justifyContent: "center",
+    paddingHorizontal: 22,
+    paddingVertical: 32,
+    maxWidth: 480,
+    width: "100%",
+    alignSelf: "center",
+  },
+  backButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    backgroundColor: "rgba(0, 0, 0, 0.04)",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: "rgba(0, 0, 0, 0.08)",
+  },
+  backText: {
+    color: "#475569",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  card: {
+    backgroundColor: "rgba(255, 255, 255, 0.9)",
+    borderRadius: 24,
+    padding: 24,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    shadowColor: "#94A3B8",
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.15,
+    shadowRadius: 20,
+    elevation: 6,
+  },
+  title: {
+    fontSize: 24,
+    fontWeight: "800",
+    color: "#0F172A",
+    marginBottom: 6,
+  },
+  subtitle: {
+    fontSize: 14,
+    color: "#64748B",
+    marginBottom: 20,
+    lineHeight: 20,
+  },
+  warningBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#FEF2F2",
+    borderColor: "#FECACA",
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 16,
+  },
+  warningText: {
+    flex: 1,
+    fontSize: 13,
+    color: "#B91C1C",
+    lineHeight: 18,
+  },
+  submitButton: {
+    backgroundColor: "#059669",
+    marginTop: 8,
+  },
 });

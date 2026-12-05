@@ -1,6 +1,6 @@
-import React from 'react';
-import { View, TextInput, StyleSheet, TouchableOpacity } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import React from "react";
+import { View, TextInput, StyleSheet, TouchableOpacity } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 
 interface SearchBarProps {
   value: string;
@@ -9,7 +9,12 @@ interface SearchBarProps {
   onClear?: () => void;
 }
 
-export default function SearchBar({ value, onChangeText, placeholder = "Search...", onClear }: SearchBarProps) {
+export default function SearchBar({
+  value,
+  onChangeText,
+  placeholder = "Search...",
+  onClear,
+}: SearchBarProps) {
   return (
     <View style={styles.container}>
       <Ionicons name="search" size={20} color="#94A3B8" style={styles.icon} />
@@ -23,10 +28,13 @@ export default function SearchBar({ value, onChangeText, placeholder = "Search..
         autoCorrect={false}
       />
       {value.length > 0 && (
-        <TouchableOpacity onPress={() => {
-          onChangeText("");
-          if (onClear) onClear();
-        }} style={styles.clearIcon}>
+        <TouchableOpacity
+          onPress={() => {
+            onChangeText("");
+            if (onClear) onClear();
+          }}
+          style={styles.clearIcon}
+        >
           <Ionicons name="close-circle" size={20} color="#94A3B8" />
         </TouchableOpacity>
       )}
@@ -36,11 +44,11 @@ export default function SearchBar({ value, onChangeText, placeholder = "Search..
 
 const styles = StyleSheet.create({
   container: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fff',
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#fff",
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: "#E2E8F0",
     borderRadius: 12,
     paddingHorizontal: 12,
     height: 44,
@@ -56,7 +64,7 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     fontSize: 15,
-    color: '#1E293B',
-    height: '100%',
+    color: "#1E293B",
+    height: "100%",
   },
 });

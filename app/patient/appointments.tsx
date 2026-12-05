@@ -10,7 +10,6 @@ import {
   StatusBar,
   Modal,
   Platform,
-  Linking,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -21,23 +20,13 @@ import { getMyPatientProfile } from "../../src/services/PatientService";
 import {
   getAppointmentsByPatient,
   deleteAppointment,
-  updateAppointmentAsPatient,
-  getAvailableSlots,
+  updateAppointment,
   AppointmentResponse,
-  AppointmentService,
 } from "../../src/services/AppointmentService";
-import { HospitalService } from "../../src/services/HospitalService";
-import { DepartmentService } from "../../src/services/DepartmentService";
-import { DoctorService } from "../../src/services/DoctorService";
-import { AppointmentCardSkeleton } from "../../src/components/ui/Skeleton";
-import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
-import { getSelectedHospitalId } from "../../src/storage/AuthStorage";
-import { InlineAlert } from "../../src/components/ui/InlineAlert";
-import {
-  subscribeQueueTopic,
-  unsubscribeQueueTopic,
-} from "../../src/services/websocket";
 
+// ─────────────────────────────────────────────
+//  Types
+// ─────────────────────────────────────────────
 type TabKey = "UPCOMING" | "COMPLETED" | "CANCELLED";
 
 const TABS: { key: TabKey; label: string; icon: string }[] = [
@@ -48,10 +37,13 @@ const TABS: { key: TabKey; label: string; icon: string }[] = [
 
 const UPCOMING_STATUSES = new Set(["SCHEDULED", "CHECKED_IN"]);
 
+// ─────────────────────────────────────────────
+//  Main Screen
+// ─────────────────────────────────────────────
 export default function PatientAppointmentsScreen() {
   const router = useRouter();
 
-  const [, setPatientId] = useState<string | null>(null);
+  const [patientId, setPatientId] = useState<string | null>(null);
   const [appointments, setAppointments] = useState<AppointmentResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -59,170 +51,33 @@ export default function PatientAppointmentsScreen() {
   const [activeTab, setActiveTab] = useState<TabKey>("UPCOMING");
   const [cancellingId, setCancellingId] = useState<string | null>(null);
 
-  // Cascading Appointment Booking Modal State
-  const [showBookingModal, setShowBookingModal] = useState(false);
-  const [bookingModalError, setBookingModalError] = useState<string | null>(null);
-  const [hospitals, setHospitals] = useState<any[]>([]);
-  const [departments, setDepartments] = useState<any[]>([]);
-  const [doctors, setDoctors] = useState<any[]>([]);
-
-  const [selectedHospitalId, setSelectedHospitalId] = useState<string>("");
-  const [selectedDepartmentId, setSelectedDepartmentId] = useState<string>("");
-  const [selectedDoctorId, setSelectedDoctorId] = useState<string>("");
-  const [appointmentDate, setAppointmentDate] = useState<string>("");
-  const [bookingInProgress, setBookingInProgress] = useState(false);
-
-  // 1. Load Hospitals on mount (filtered by the user's admin/state context)
-  useEffect(() => {
-    async function loadHospitals() {
-      try {
-        const res: any = await HospitalService.getAllHospitals();
-        setHospitals(res.data?.content || res.data || res.content || res || []);
-      } catch {
-        Toast.show({ type: "error", text1: "Error", text2: "Failed to load hospitals." });
-      }
-    }
-    void loadHospitals();
-  }, []);
-
-  // 2. Cascade: When Hospital changes, clear sub-selections and fetch departments
-  const handleHospitalChange = async (hospitalId: string) => {
-    setSelectedHospitalId(hospitalId);
-    setSelectedDepartmentId("");
-    setSelectedDoctorId("");
-    setDepartments([]);
-    setDoctors([]);
-
-    if (!hospitalId) return;
-
-    try {
-      const res: any = await DepartmentService.getDepartmentsByHospital(hospitalId);
-      setDepartments(res.data?.content || res.data || res || []);
-    } catch (err: any) {
-      Toast.show({
-        type: "error",
-        text1: "Error",
-        text2: err.response?.data?.message || "Could not load departments for this hospital",
-      });
-    }
-  };
-
-  // 3. Cascade: When Department changes, clear doctor selection and fetch doctors
-  const handleDepartmentChange = async (departmentId: string) => {
-    setSelectedDepartmentId(departmentId);
-    setSelectedDoctorId("");
-    setDoctors([]);
-
-    if (!departmentId) return;
-
-    try {
-      const res: any = await DoctorService.getDoctorsByDepartment(departmentId);
-      const rawList = res.data?.content || res.data || res || [];
-      // Filter out any doctor that does not strictly match the selected hospital
-      const docs = rawList.filter(
-        (doc: any) => String(doc.hospitalId || doc.hospital?.id) === String(selectedHospitalId)
-      );
-      setDoctors(docs);
-    } catch {
-      Toast.show({ type: "error", text1: "Error", text2: "Could not load doctors for this department" });
-    }
-  };
-
-  const handleDoctorChange = (doctorId: string) => {
-    setSelectedDoctorId(doctorId);
-  };
-
-  // Conflict / Redirect Modal State
-  const [conflictData, setConflictData] = useState<any>(null);
-  const [showRedirectModal, setShowRedirectModal] = useState<boolean>(false);
-
-  // 4. Booking submission with guaranteed consistent IDs
-  const handleBookAppointment = async () => {
-    setBookingModalError(null);
-    if (!selectedHospitalId || !selectedDepartmentId || !selectedDoctorId || !appointmentDate) {
-      setBookingModalError("Please select a hospital, department, doctor, and appointment date.");
-      Toast.show({
-        type: "error",
-        text1: "Validation Error",
-        text2: "Please select a hospital, department, doctor, and date.",
-      });
-      return;
-    }
-
-    try {
-      setBookingInProgress(true);
-      const payload: any = {
-        hospitalId: selectedHospitalId,
-        departmentId: selectedDepartmentId,
-        doctorId: selectedDoctorId,
-        appointmentDate,
-      };
-
-      await AppointmentService.createAppointment(payload);
-      Toast.show({ type: "success", text1: "Success", text2: "Appointment booked successfully!" });
-      setShowBookingModal(false);
-      setSelectedHospitalId("");
-      setSelectedDepartmentId("");
-      setSelectedDoctorId("");
-      setAppointmentDate("");
-      void loadAppointments();
-    } catch (err: any) {
-      if (err.response?.status === 409 && err.response?.data?.errorCode === "DOCTOR_LOCATION_MISMATCH") {
-        setConflictData(err.response.data);
-        setShowRedirectModal(true);
-      } else {
-        const errMsg = err.response?.data?.message || err?.message || "Error booking appointment.";
-        setBookingModalError(errMsg);
-        Toast.show({
-          type: "error",
-          text1: "Booking Failed",
-          text2: errMsg,
-        });
-      }
-    } finally {
-      setBookingInProgress(false);
-    }
-  };
-
+  // Detail modal
   const [detailAppt, setDetailAppt] = useState<AppointmentResponse | null>(
     null,
   );
 
+  // Reschedule modal
   const [rescheduleAppt, setRescheduleAppt] =
     useState<AppointmentResponse | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState<Date | null>(null);
   const [rescheduleTime, setRescheduleTime] = useState<Date | null>(null);
-  const [rescheduleTimeStr, setRescheduleTimeStr] = useState<string>("");
-  const [rescheduleSlots, setRescheduleSlots] = useState<string[]>([]);
-  const [loadingRescheduleSlots, setLoadingRescheduleSlots] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [rescheduling, setRescheduling] = useState(false);
 
-  const loadRescheduleSlots = async (doctorId: string, dateStr: string) => {
-    if (!doctorId || !dateStr) return;
-    try {
-      setLoadingRescheduleSlots(true);
-      const slots = await getAvailableSlots(doctorId, dateStr);
-      setRescheduleSlots(slots);
-    } catch {
-      setRescheduleSlots([]);
-    } finally {
-      setLoadingRescheduleSlots(false);
-    }
-  };
-
+  // ── Load ──────────────────────────────────
   const loadAppointments = useCallback(async (isActive: boolean = true) => {
     try {
       setLoading(true);
       setError("");
-      
+      // Always fetch from the patient-specific backend endpoint.
+      // This means backend ownership is enforced server-side.
       const profile = await getMyPatientProfile();
       if (!isActive) return;
       setPatientId(profile.id);
       const data = await getAppointmentsByPatient(profile.id);
       if (!isActive) return;
-      
+      // Secondary client-side guard: only show appointments belonging to this patient.
       const owned = data.filter(
         (a) => !a.patientId || a.patientId === profile.id,
       );
@@ -241,42 +96,13 @@ export default function PatientAppointmentsScreen() {
 
   useEffect(() => {
     let isActive = true;
-    queueMicrotask(() => {
-      void loadAppointments(isActive);
-    });
+    loadAppointments(isActive);
     return () => {
       isActive = false;
     };
   }, [loadAppointments]);
 
-  useEffect(() => {
-    let isSubscribed = true;
-
-    const setupQueueSubscription = async () => {
-      const hospitalId = await getSelectedHospitalId();
-      if (!hospitalId || !isSubscribed) return;
-
-      try {
-        await subscribeQueueTopic(hospitalId, () => {
-          if (isSubscribed) {
-            void loadAppointments(true);
-          }
-        });
-      } catch {
-        
-      }
-    };
-
-    void setupQueueSubscription();
-
-    return () => {
-      isSubscribed = false;
-      getSelectedHospitalId().then((hId) => {
-        if (hId) unsubscribeQueueTopic(hId);
-      });
-    };
-  }, [loadAppointments]);
-
+  // ── Filter by tab ─────────────────────────
   const filtered = [...appointments]
     .filter((a) => {
       const s = a.appointmentStatus ?? "";
@@ -288,12 +114,13 @@ export default function PatientAppointmentsScreen() {
     .sort((a, b) => {
       const aStr = `${a.appointmentDate ?? ""} ${a.appointmentTime ?? ""}`;
       const bStr = `${b.appointmentDate ?? ""} ${b.appointmentTime ?? ""}`;
-      
+      // Upcoming: soonest first; others: latest first
       return activeTab === "UPCOMING"
         ? aStr.localeCompare(bStr)
         : bStr.localeCompare(aStr);
     });
 
+  // ── Cancel ────────────────────────────────
   const handleCancel = async (id: string) => {
     try {
       setCancellingId(id);
@@ -312,47 +139,39 @@ export default function PatientAppointmentsScreen() {
     }
   };
 
+  // ── Reschedule ────────────────────────────
   const handleReschedule = async () => {
-    let finalTimeStr = rescheduleTimeStr;
-    if (!finalTimeStr && rescheduleTime) {
-      finalTimeStr = `${String(rescheduleTime.getHours()).padStart(2, "0")}:${String(rescheduleTime.getMinutes()).padStart(2, "0")}`;
-    }
-
-    if (!rescheduleAppt || !rescheduleDate || !finalTimeStr) {
+    if (!rescheduleAppt || !rescheduleDate || !rescheduleTime) {
       Toast.show({ type: "error", text1: "Please select both date and time." });
       return;
     }
-
-    if (rescheduleSlots.length > 0 && !rescheduleSlots.includes(finalTimeStr)) {
-      Toast.show({
-        type: "error",
-        text1: "Slot Not Available",
-        text2: "Please select an available slot from the list.",
-      });
-      return;
-    }
-
     try {
       setRescheduling(true);
       const dateStr = `${rescheduleDate.getFullYear()}-${String(rescheduleDate.getMonth() + 1).padStart(2, "0")}-${String(rescheduleDate.getDate()).padStart(2, "0")}`;
+      const timeStr = `${String(rescheduleTime.getHours()).padStart(2, "0")}:${String(rescheduleTime.getMinutes()).padStart(2, "0")}`;
 
-      await updateAppointmentAsPatient(rescheduleAppt.id, {
+      // Backend @NotNull: hospitalId, departmentId, doctorId, patientId, appointmentType
+      // Must be sent on every PUT, not just the changed fields.
+      await updateAppointment(rescheduleAppt.id, {
+        hospitalId: rescheduleAppt.hospitalId,
+        departmentId: rescheduleAppt.departmentId,
+        doctorId: rescheduleAppt.doctorId,
+        patientId: rescheduleAppt.patientId,
+        appointmentType: rescheduleAppt.appointmentType,
         consultationMode: rescheduleAppt.consultationMode,
         remarks: rescheduleAppt.remarks,
         appointmentDate: dateStr,
-        appointmentTime: finalTimeStr,
+        appointmentTime: timeStr,
       });
 
       Toast.show({
         type: "success",
         text1: "Appointment Rescheduled",
-        text2: `New: ${dateStr} at ${finalTimeStr}`,
+        text2: `New: ${dateStr} at ${timeStr}`,
       });
       setRescheduleAppt(null);
       setRescheduleDate(null);
       setRescheduleTime(null);
-      setRescheduleTimeStr("");
-      setRescheduleSlots([]);
       await loadAppointments();
     } catch (err: any) {
       const msg =
@@ -366,14 +185,15 @@ export default function PatientAppointmentsScreen() {
     }
   };
 
+  // ─────────────────────────────────────────
+  //  Render States
+  // ─────────────────────────────────────────
   if (loading) {
     return (
-      <LoadingIndicator
-        message="Loading Appointments..."
-        color="#0F766E"
-        fullScreen={true}
-        variant="all"
-      />
+      <SafeAreaView style={styles.center}>
+        <ActivityIndicator size="large" color="#0F766E" />
+        <Text style={styles.loadingText}>Loading appointments...</Text>
+      </SafeAreaView>
     );
   }
 
@@ -392,6 +212,9 @@ export default function PatientAppointmentsScreen() {
     );
   }
 
+  // ─────────────────────────────────────────
+  //  Main Render
+  // ─────────────────────────────────────────
   const today = new Date();
   const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 
@@ -399,9 +222,9 @@ export default function PatientAppointmentsScreen() {
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#F8FAFC" />
 
-      {}
+      {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+        <TouchableOpacity style={styles.backBtn} onPress={() => (router.canGoBack() ? router.back() : router.replace("/patient/home"))}>
           <Ionicons name="arrow-back" size={20} color="#0F172A" />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
@@ -414,16 +237,9 @@ export default function PatientAppointmentsScreen() {
         >
           <Ionicons name="refresh" size={20} color="#0F766E" />
         </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.refreshBtn, { backgroundColor: "#0F766E", width: "auto", paddingHorizontal: 12 }]}
-          onPress={() => setShowBookingModal(true)}
-        >
-          <Ionicons name="add" size={18} color="#FFFFFF" />
-          <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 13, marginLeft: 4 }}>Book</Text>
-        </TouchableOpacity>
       </View>
 
-      {}
+      {/* Tabs */}
       <View style={styles.tabRow}>
         {TABS.map((tab) => {
           const count = appointments.filter((a) => {
@@ -469,7 +285,7 @@ export default function PatientAppointmentsScreen() {
         })}
       </View>
 
-      {}
+      {/* List */}
       <FlatList
         contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}
@@ -517,7 +333,7 @@ export default function PatientAppointmentsScreen() {
         }
       />
 
-      {}
+      {/* ── Detail Modal ──────────────────── */}
       <Modal
         visible={Boolean(detailAppt)}
         transparent
@@ -536,7 +352,7 @@ export default function PatientAppointmentsScreen() {
               </View>
 
               <ScrollView showsVerticalScrollIndicator={false}>
-                {}
+                {/* Status Badge */}
                 <View
                   style={[
                     styles.statusBanner,
@@ -553,7 +369,7 @@ export default function PatientAppointmentsScreen() {
                   </Text>
                 </View>
 
-                {}
+                {/* Queue Information */}
                 {detailAppt.tokenNumber ? (
                   <View
                     style={[
@@ -585,7 +401,7 @@ export default function PatientAppointmentsScreen() {
                   </View>
                 ) : null}
 
-                {}
+                {/* Doctor Section */}
                 <DetailSection title="Doctor">
                   <DetailRow
                     icon="person-outline"
@@ -692,7 +508,7 @@ export default function PatientAppointmentsScreen() {
                   </DetailSection>
                 ) : null}
 
-                {}
+                {/* Online consultation notice — shown only when type=ONLINE and appointment is active */}
                 {detailAppt.appointmentType === "ONLINE" &&
                   UPCOMING_STATUSES.has(detailAppt.appointmentStatus ?? "") && (
                     <View style={styles.onlineNotice}>
@@ -713,7 +529,7 @@ export default function PatientAppointmentsScreen() {
                     </View>
                   )}
 
-                {}
+                {/* Actions */}
                 {UPCOMING_STATUSES.has(detailAppt.appointmentStatus ?? "") && (
                   <View style={styles.modalActions}>
                     <TouchableOpacity
@@ -760,7 +576,7 @@ export default function PatientAppointmentsScreen() {
         )}
       </Modal>
 
-      {}
+      {/* ── Reschedule Modal ──────────────── */}
       <Modal
         visible={Boolean(rescheduleAppt)}
         transparent
@@ -786,7 +602,7 @@ export default function PatientAppointmentsScreen() {
                 {rescheduleAppt.appointmentTime}
               </Text>
 
-              {/* New Date */}
+              {/* Date Picker */}
               <Text style={styles.pickerLabel}>New Date *</Text>
               {Platform.OS === "web" ? (
                 <View style={styles.pickerBox}>
@@ -802,13 +618,7 @@ export default function PatientAppointmentsScreen() {
                       const v = e.target.value;
                       if (v) {
                         const [y, m, d] = v.split("-").map(Number);
-                        const newD = new Date(y, m - 1, d);
-                        setRescheduleDate(newD);
-                        setRescheduleTimeStr("");
-                        setRescheduleTime(null);
-                        if (rescheduleAppt.doctorId) {
-                          void loadRescheduleSlots(rescheduleAppt.doctorId, v);
-                        }
+                        setRescheduleDate(new Date(y, m - 1, d));
                       }
                     }}
                     style={
@@ -857,75 +667,27 @@ export default function PatientAppointmentsScreen() {
                   minimumDate={new Date()}
                   onChange={(e, d) => {
                     setShowDatePicker(Platform.OS === "ios");
-                    if (d) {
-                      setRescheduleDate(d);
-                      setRescheduleTimeStr("");
-                      setRescheduleTime(null);
-                      const dStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-                      if (rescheduleAppt.doctorId) {
-                        void loadRescheduleSlots(rescheduleAppt.doctorId, dStr);
-                      }
-                    }
+                    if (d) setRescheduleDate(d);
                   }}
                 />
               )}
 
-              {/* New Time / Available Slots */}
+              {/* Time Picker */}
               <Text style={[styles.pickerLabel, { marginTop: 14 }]}>
-                Available Slot / Time *
+                New Time *
               </Text>
-
-              {loadingRescheduleSlots ? (
-                <View style={[styles.pickerBox, { alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 8 }]}>
-                  <ActivityIndicator size="small" color="#0F766E" />
-                  <Text style={{ color: "#64748B", fontSize: 13 }}>Fetching available slots...</Text>
-                </View>
-              ) : rescheduleSlots.length > 0 ? (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 4 }}>
-                  <View style={{ flexDirection: "row", gap: 8 }}>
-                    {rescheduleSlots.map((slot) => {
-                      const selected = rescheduleTimeStr === slot;
-                      return (
-                        <TouchableOpacity
-                          key={slot}
-                          style={{
-                            paddingHorizontal: 14,
-                            paddingVertical: 10,
-                            borderRadius: 10,
-                            borderWidth: 1,
-                            borderColor: selected ? "#0F766E" : "#CBD5E1",
-                            backgroundColor: selected ? "#0F766E" : "#F8FAFC",
-                          }}
-                          onPress={() => {
-                            setRescheduleTimeStr(slot);
-                            const [h, m] = slot.split(":").map(Number);
-                            const tDate = new Date();
-                            tDate.setHours(h, m, 0, 0);
-                            setRescheduleTime(tDate);
-                          }}
-                        >
-                          <Text style={{ color: selected ? "#FFF" : "#0F172A", fontWeight: "700", fontSize: 13 }}>
-                            {slot}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                </ScrollView>
-              ) : Platform.OS === "web" ? (
+              {Platform.OS === "web" ? (
                 <View style={styles.pickerBox}>
                   <input
                     type="time"
                     value={
-                      rescheduleTimeStr ||
-                      (rescheduleTime
+                      rescheduleTime
                         ? `${String(rescheduleTime.getHours()).padStart(2, "0")}:${String(rescheduleTime.getMinutes()).padStart(2, "0")}`
-                        : "")
+                        : ""
                     }
                     onChange={(e) => {
                       const v = e.target.value;
                       if (v) {
-                        setRescheduleTimeStr(v);
                         const [h, m] = v.split(":").map(Number);
                         const d = new Date();
                         d.setHours(h, m, 0, 0);
@@ -941,7 +703,7 @@ export default function PatientAppointmentsScreen() {
                         backgroundColor: "transparent",
                         paddingLeft: 16,
                         fontSize: 14,
-                        color: (rescheduleTimeStr || rescheduleTime) ? "#0F172A" : "#94A3B8",
+                        color: rescheduleTime ? "#0F172A" : "#94A3B8",
                         cursor: "pointer",
                         boxSizing: "border-box",
                       } as any
@@ -955,15 +717,13 @@ export default function PatientAppointmentsScreen() {
                 >
                   <Text
                     style={{
-                      color: (rescheduleTimeStr || rescheduleTime) ? "#0F172A" : "#94A3B8",
+                      color: rescheduleTime ? "#0F172A" : "#94A3B8",
                       fontSize: 14,
                       paddingLeft: 4,
                     }}
                   >
                     🕐{" "}
-                    {rescheduleTimeStr
-                      ? rescheduleTimeStr
-                      : rescheduleTime
+                    {rescheduleTime
                       ? rescheduleTime.toLocaleTimeString("en-US", {
                           hour: "2-digit",
                           minute: "2-digit",
@@ -979,10 +739,7 @@ export default function PatientAppointmentsScreen() {
                   is24Hour={false}
                   onChange={(e, t) => {
                     setShowTimePicker(Platform.OS === "ios");
-                    if (t) {
-                      setRescheduleTime(t);
-                      setRescheduleTimeStr(`${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`);
-                    }
+                    if (t) setRescheduleTime(t);
                   }}
                 />
               )}
@@ -1010,348 +767,13 @@ export default function PatientAppointmentsScreen() {
           </View>
         )}
       </Modal>
-
-      {/* Cascading Hospital -> Department -> Doctor Booking Modal */}
-      <Modal
-        visible={showBookingModal}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setShowBookingModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
-            <View style={styles.modalHandleBar} />
-            <View style={styles.modalHeaderRow}>
-              <Text style={styles.modalTitle}>Book Appointment</Text>
-              <TouchableOpacity onPress={() => setShowBookingModal(false)}>
-                <Ionicons name="close" size={22} color="#64748B" />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <InlineAlert
-                type="error"
-                message={bookingModalError}
-                onDismiss={() => setBookingModalError(null)}
-              />
-              {/* 1. Hospital Selector */}
-              <Text style={styles.pickerLabel}>1. Select Hospital *</Text>
-              <View style={[styles.pickerBox, { marginBottom: 14 }]}>
-                {Platform.OS === "web" ? (
-                  <select
-                    value={selectedHospitalId}
-                    onChange={(e: any) => handleHospitalChange(e.target.value)}
-                    style={{
-                      height: 50,
-                      width: "100%",
-                      border: "none",
-                      outline: "none",
-                      backgroundColor: "transparent",
-                      paddingLeft: 12,
-                      fontSize: 14,
-                      color: selectedHospitalId ? "#0F172A" : "#94A3B8",
-                      cursor: "pointer",
-                    } as any}
-                  >
-                    <option value="">-- Select Hospital --</option>
-                    {hospitals.map((h: any) => (
-                      <option key={h.id} value={h.id}>
-                        {h.hospitalName || h.name || "Hospital"}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                    <View style={{ flexDirection: "row", gap: 6, padding: 8 }}>
-                      {hospitals.map((h: any) => {
-                        const sel = String(selectedHospitalId) === String(h.id);
-                        return (
-                          <TouchableOpacity
-                            key={h.id}
-                            style={{
-                              paddingHorizontal: 12,
-                              paddingVertical: 6,
-                              borderRadius: 8,
-                              backgroundColor: sel ? "#0F766E" : "#E2E8F0",
-                            }}
-                            onPress={() => handleHospitalChange(String(h.id))}
-                          >
-                            <Text style={{ color: sel ? "#FFF" : "#0F172A", fontSize: 13 }}>
-                              {h.hospitalName || h.name}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                  </ScrollView>
-                )}
-              </View>
-
-              {/* 2. Department Selector */}
-              <Text style={styles.pickerLabel}>2. Select Department *</Text>
-              <View style={[styles.pickerBox, { marginBottom: 14 }]}>
-                {Platform.OS === "web" ? (
-                  <select
-                    value={selectedDepartmentId}
-                    disabled={!selectedHospitalId || departments.length === 0}
-                    onChange={(e: any) => handleDepartmentChange(e.target.value)}
-                    style={{
-                      height: 50,
-                      width: "100%",
-                      border: "none",
-                      outline: "none",
-                      backgroundColor: "transparent",
-                      paddingLeft: 12,
-                      fontSize: 14,
-                      color: selectedDepartmentId ? "#0F172A" : "#94A3B8",
-                      cursor: selectedHospitalId ? "pointer" : "not-allowed",
-                    } as any}
-                  >
-                    <option value="">
-                      {!selectedHospitalId
-                        ? "-- Select Hospital First --"
-                        : departments.length === 0
-                        ? "-- No Departments Available --"
-                        : "-- Select Department --"}
-                    </option>
-                    {departments.map((d: any) => (
-                      <option key={d.id} value={d.id}>
-                        {d.departmentName || d.name}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                    <View style={{ flexDirection: "row", gap: 6, padding: 8 }}>
-                      {departments.map((d: any) => {
-                        const sel = String(selectedDepartmentId) === String(d.id);
-                        return (
-                          <TouchableOpacity
-                            key={d.id}
-                            style={{
-                              paddingHorizontal: 12,
-                              paddingVertical: 6,
-                              borderRadius: 8,
-                              backgroundColor: sel ? "#0F766E" : "#E2E8F0",
-                            }}
-                            onPress={() => handleDepartmentChange(String(d.id))}
-                          >
-                            <Text style={{ color: sel ? "#FFF" : "#0F172A", fontSize: 13 }}>
-                              {d.departmentName || d.name}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                  </ScrollView>
-                )}
-              </View>
-
-              {/* 3. Doctor Selector */}
-              <Text style={styles.pickerLabel}>3. Select Doctor *</Text>
-              <View style={[styles.pickerBox, { marginBottom: 14 }]}>
-                {Platform.OS === "web" ? (
-                  <select
-                    value={selectedDoctorId}
-                    disabled={!selectedDepartmentId || doctors.length === 0}
-                    onChange={(e: any) => handleDoctorChange(e.target.value)}
-                    style={{
-                      height: 50,
-                      width: "100%",
-                      border: "none",
-                      outline: "none",
-                      backgroundColor: "transparent",
-                      paddingLeft: 12,
-                      fontSize: 14,
-                      color: selectedDoctorId ? "#0F172A" : "#94A3B8",
-                      cursor: selectedDepartmentId ? "pointer" : "not-allowed",
-                    } as any}
-                  >
-                    <option value="">
-                      {!selectedDepartmentId
-                        ? "-- Select Department First --"
-                        : doctors.length === 0
-                        ? "-- No Doctors in this Department --"
-                        : "-- Select Doctor --"}
-                    </option>
-                    {doctors.map((doc: any) => {
-                      const name = doc.accountName || doc.fullName || `Dr. #${String(doc.id).slice(0, 6)}`;
-                      const spec = doc.specialization ? ` (${doc.specialization})` : "";
-                      return (
-                        <option key={doc.id} value={doc.id}>
-                          {name}{spec}
-                        </option>
-                      );
-                    })}
-                  </select>
-                ) : (
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                    <View style={{ flexDirection: "row", gap: 6, padding: 8 }}>
-                      {doctors.map((doc: any) => {
-                        const sel = String(selectedDoctorId) === String(doc.id);
-                        return (
-                          <TouchableOpacity
-                            key={doc.id}
-                            style={{
-                              paddingHorizontal: 12,
-                              paddingVertical: 6,
-                              borderRadius: 8,
-                              backgroundColor: sel ? "#0F766E" : "#E2E8F0",
-                            }}
-                            onPress={() => handleDoctorChange(String(doc.id))}
-                          >
-                            <Text style={{ color: sel ? "#FFF" : "#0F172A", fontSize: 13 }}>
-                              {doc.accountName || doc.fullName || "Doctor"}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                  </ScrollView>
-                )}
-              </View>
-
-              {/* 4. Appointment Date */}
-              <Text style={styles.pickerLabel}>4. Appointment Date *</Text>
-              <View style={[styles.pickerBox, { marginBottom: 20 }]}>
-                {Platform.OS === "web" ? (
-                  <input
-                    type="date"
-                    min={todayStr}
-                    value={appointmentDate}
-                    onChange={(e: any) => setAppointmentDate(e.target.value)}
-                    style={{
-                      height: 50,
-                      width: "100%",
-                      border: "none",
-                      outline: "none",
-                      backgroundColor: "transparent",
-                      paddingLeft: 14,
-                      fontSize: 14,
-                      color: appointmentDate ? "#0F172A" : "#94A3B8",
-                      cursor: "pointer",
-                      boxSizing: "border-box",
-                    } as any}
-                  />
-                ) : (
-                  <TouchableOpacity
-                    style={{ flex: 1, justifyContent: "center", paddingLeft: 14 }}
-                    onPress={() => {
-                      setAppointmentDate(todayStr);
-                    }}
-                  >
-                    <Text style={{ color: appointmentDate ? "#0F172A" : "#94A3B8" }}>
-                      📅 {appointmentDate || "Tap to select today"}
-                    </Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-
-              <View style={styles.rescheduleActions}>
-                <TouchableOpacity
-                  style={styles.rescheduleCancelBtn}
-                  onPress={() => setShowBookingModal(false)}
-                >
-                  <Text style={styles.rescheduleCancelText}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.rescheduleConfirmBtn}
-                  onPress={handleBookAppointment}
-                  disabled={bookingInProgress}
-                >
-                  {bookingInProgress ? (
-                    <ActivityIndicator size="small" color="#FFF" />
-                  ) : (
-                    <Text style={styles.rescheduleConfirmText}>Book Appointment</Text>
-                  )}
-                </TouchableOpacity>
-              </View>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Doctor Duty Location Conflict & Receptionist Redirect Modal */}
-      <Modal visible={showRedirectModal} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalSheet, { maxWidth: 440 }]}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12 }}>
-              <Ionicons name="navigate-circle" size={28} color="#0284C7" />
-              <Text style={[styles.modalTitle, { marginBottom: 0 }]}>Doctor Location Notice</Text>
-            </View>
-
-            <Text style={{ fontSize: 14, color: "#475569", lineHeight: 21, marginBottom: 16 }}>
-              {conflictData?.message}
-            </Text>
-
-            <View style={{ backgroundColor: "#F0F9FF", borderWidth: 1, borderColor: "#BAE6FD", borderRadius: 12, padding: 14, marginBottom: 18 }}>
-              <Text style={{ fontSize: 12, color: "#0369A1", fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.5 }}>
-                Current Active Duty Location
-              </Text>
-              <Text style={{ fontSize: 15, color: "#0C4A6E", fontWeight: "700", marginTop: 4 }}>
-                {conflictData?.activeHospitalName}
-              </Text>
-              <Text style={{ fontSize: 13, color: "#0284C7", marginTop: 2 }}>
-                Department: {conflictData?.activeDepartmentName}
-              </Text>
-            </View>
-
-            {/* Action 1: Re-route to active hospital */}
-            <TouchableOpacity
-              style={[styles.rescheduleConfirmBtn, { marginBottom: 10 }]}
-              onPress={() => {
-                if (!conflictData) return;
-                setSelectedHospitalId(String(conflictData.activeHospitalId));
-                setSelectedDepartmentId(String(conflictData.activeDepartmentId));
-                setShowRedirectModal(false);
-                Toast.show({
-                  type: "info",
-                  text1: "Location Switched",
-                  text2: `Switched to ${conflictData.activeHospitalName}. Tap Book Appointment to finalize.`,
-                });
-              }}
-            >
-              <Text style={styles.rescheduleConfirmText}>
-                Book at {conflictData?.activeHospitalName} Instead
-              </Text>
-            </TouchableOpacity>
-
-            {/* Action 2: Call Receptionist */}
-            <TouchableOpacity
-              style={[styles.rescheduleCancelBtn, { marginBottom: 10, backgroundColor: "#F8FAFC" }]}
-              onPress={() => {
-                if (conflictData?.receptionistPhone) {
-                  Linking.openURL(`tel:${conflictData.receptionistPhone}`);
-                } else if (conflictData?.receptionistEmail) {
-                  Linking.openURL(`mailto:${conflictData.receptionistEmail}`);
-                } else {
-                  Toast.show({
-                    type: "info",
-                    text1: "Front Desk Contact",
-                    text2: "Front desk details currently unavailable.",
-                  });
-                }
-              }}
-            >
-              <Text style={[styles.rescheduleCancelText, { color: "#0284C7", fontWeight: "700" }]}>
-                📞 Contact Receptionist ({conflictData?.requestedHospitalName})
-              </Text>
-            </TouchableOpacity>
-
-            {/* Dismiss */}
-            <TouchableOpacity
-              style={{ alignItems: "center", paddingVertical: 8 }}
-              onPress={() => setShowRedirectModal(false)}
-            >
-              <Text style={{ color: "#94A3B8", fontSize: 13 }}>Dismiss</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
     </SafeAreaView>
   );
 }
 
+// ─────────────────────────────────────────────
+//  Sub-components
+// ─────────────────────────────────────────────
 function AppointmentCard({
   appt,
   cancellingId,
@@ -1368,21 +790,7 @@ function AppointmentCard({
   const isActive = UPCOMING_STATUSES.has(appt.appointmentStatus ?? "");
   return (
     <View style={styles.card}>
-      {}
-      {/* Patient Name & Appointment # Header */}
-      {appt.patientName || appt.appointmentNumber ? (
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6, paddingBottom: 6, borderBottomWidth: 1, borderBottomColor: "#F1F5F9" }}>
-          <Text style={{ fontSize: 13, fontWeight: "800", color: "#0F172A" }}>
-            👤 {appt.patientName || "Patient"}
-          </Text>
-          {appt.appointmentNumber ? (
-            <Text style={{ fontSize: 12, fontWeight: "700", color: "#0F766E", backgroundColor: "#CCFBF1", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
-              Appt #{appt.appointmentNumber}
-            </Text>
-          ) : null}
-        </View>
-      ) : null}
-
+      {/* Card Header */}
       <View style={styles.cardHeader}>
         <View style={styles.cardAvatarRing}>
           <Ionicons name="person" size={20} color="#0F766E" />
@@ -1410,7 +818,7 @@ function AppointmentCard({
         </View>
       </View>
 
-      {}
+      {/* Department + Type */}
       <View style={styles.cardRow}>
         <Ionicons name="git-network-outline" size={13} color="#94A3B8" />
         <Text style={styles.cardMeta}>{appt.departmentName || "—"}</Text>
@@ -1425,7 +833,7 @@ function AppointmentCard({
         ) : null}
       </View>
 
-      {}
+      {/* Date & Time */}
       <View style={styles.cardRow}>
         <Ionicons name="calendar-outline" size={13} color="#94A3B8" />
         <Text style={styles.cardMeta}>{appt.appointmentDate || "—"}</Text>
@@ -1438,14 +846,14 @@ function AppointmentCard({
         <Text style={styles.cardMeta}>{appt.appointmentTime || "—"}</Text>
       </View>
 
-      {}
+      {/* Remarks */}
       {appt.remarks ? (
         <Text style={styles.cardRemarks} numberOfLines={2}>
           📝 {appt.remarks}
         </Text>
       ) : null}
 
-      {}
+      {/* Actions */}
       <View style={styles.cardActions}>
         <TouchableOpacity style={styles.viewBtn} onPress={onViewDetails}>
           <Text style={styles.viewBtnText}>View Details</Text>
@@ -1510,6 +918,9 @@ function DetailRow({
   );
 }
 
+// ─────────────────────────────────────────────
+//  Status helpers
+// ─────────────────────────────────────────────
 function getStatusLabel(s?: string) {
   switch (s) {
     case "SCHEDULED":
@@ -1582,6 +993,9 @@ function getStatusTextStyle(s?: string): object {
   }
 }
 
+// ─────────────────────────────────────────────
+//  Styles
+// ─────────────────────────────────────────────
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#F8FAFC" },
   center: {
@@ -1608,6 +1022,7 @@ const styles = StyleSheet.create({
   },
   retryBtnText: { color: "#FFF", fontWeight: "700" },
 
+  // Header
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -1642,6 +1057,7 @@ const styles = StyleSheet.create({
   },
   title: { color: "#0F172A", fontSize: 22, fontWeight: "800", marginTop: 2 },
 
+  // Tabs
   tabRow: {
     flexDirection: "row",
     backgroundColor: "#FFFFFF",
@@ -1673,6 +1089,7 @@ const styles = StyleSheet.create({
   tabBadgeText: { fontSize: 11, fontWeight: "700", color: "#64748B" },
   tabBadgeTextActive: { color: "#0F766E" },
 
+  // List
   list: {
     padding: 16,
     paddingBottom: 40,
@@ -1696,6 +1113,7 @@ const styles = StyleSheet.create({
   },
   bookNowBtnText: { color: "#FFF", fontWeight: "700", fontSize: 14 },
 
+  // Card
   card: {
     backgroundColor: "#FFFFFF",
     borderRadius: 18,
@@ -1776,9 +1194,11 @@ const styles = StyleSheet.create({
   },
   cancelBtnText: { color: "#EF4444", fontWeight: "700", fontSize: 13 },
 
+  // Status pills
   statusPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 },
   statusPillText: { fontSize: 11, fontWeight: "800" },
 
+  // Type badges
   typeBadgeOnline: {
     backgroundColor: "#DBEAFE",
     borderRadius: 8,
@@ -1796,6 +1216,7 @@ const styles = StyleSheet.create({
   },
   typeBadgeWalkinText: { color: "#065F46", fontSize: 11, fontWeight: "700" },
 
+  // Modals
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(15,23,42,0.5)",
@@ -1825,6 +1246,7 @@ const styles = StyleSheet.create({
   },
   modalTitle: { fontSize: 20, fontWeight: "800", color: "#0F172A" },
 
+  // Status banner in detail
   statusBanner: {
     borderRadius: 12,
     padding: 12,
@@ -1834,6 +1256,7 @@ const styles = StyleSheet.create({
   },
   statusBannerText: { fontSize: 15, fontWeight: "800" },
 
+  // Detail modal rows
   detailSection: { marginBottom: 16 },
   detailSectionTitle: {
     fontSize: 13,
@@ -1866,6 +1289,7 @@ const styles = StyleSheet.create({
   },
   remarksBody: { color: "#475569", fontSize: 14, lineHeight: 22 },
 
+  // Detail modal actions
   modalActions: { flexDirection: "row", gap: 12, marginTop: 20 },
   rescheduleModalBtn: {
     flex: 1,
@@ -1894,6 +1318,7 @@ const styles = StyleSheet.create({
   },
   cancelModalBtnText: { color: "#EF4444", fontWeight: "800", fontSize: 14 },
 
+  // Reschedule modal
   rescheduleDoctor: {
     color: "#0F172A",
     fontSize: 16,

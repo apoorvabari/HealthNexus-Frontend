@@ -1,6 +1,4 @@
-import React, { useEffect, useState } from "react";
-import { SafeAreaView } from 'react-native-safe-area-context';
-
+import React, { useRef } from "react";
 import {
   View,
   Text,
@@ -8,291 +6,228 @@ import {
   Image,
   TouchableOpacity,
   Dimensions,
-  ScrollView,
-  Animated,
-  StatusBar,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
+import ViewShot from "react-native-view-shot";
 
 const { width } = Dimensions.get("window");
 
 export default function IndexScreen() {
   const router = useRouter();
-
-  // Animation values
-  const [headerFade] = useState(() => new Animated.Value(0));
-  const [heroSlide] = useState(() => new Animated.Value(50));
-  const [heroFade] = useState(() => new Animated.Value(0));
-  const [contentSlide] = useState(() => new Animated.Value(50));
-  const [contentFade] = useState(() => new Animated.Value(0));
-
-  const [featureScale1] = useState(() => new Animated.Value(0));
-  const [featureScale2] = useState(() => new Animated.Value(0));
-  const [featureScale3] = useState(() => new Animated.Value(0));
-  const [featureScale4] = useState(() => new Animated.Value(0));
-
-  useEffect(() => {
-    Animated.stagger(200, [
-      Animated.timing(headerFade, { toValue: 1, duration: 800, useNativeDriver: true }),
-      Animated.parallel([
-        Animated.timing(heroFade, { toValue: 1, duration: 800, useNativeDriver: true }),
-        Animated.timing(heroSlide, { toValue: 0, duration: 800, useNativeDriver: true })
-      ]),
-      Animated.parallel([
-        Animated.timing(contentFade, { toValue: 1, duration: 800, useNativeDriver: true }),
-        Animated.timing(contentSlide, { toValue: 0, duration: 800, useNativeDriver: true })
-      ]),
-      Animated.spring(featureScale1, { toValue: 1, friction: 5, tension: 60, useNativeDriver: true }),
-      Animated.spring(featureScale2, { toValue: 1, friction: 5, tension: 60, useNativeDriver: true }),
-      Animated.spring(featureScale3, { toValue: 1, friction: 5, tension: 60, useNativeDriver: true }),
-      Animated.spring(featureScale4, { toValue: 1, friction: 5, tension: 60, useNativeDriver: true }),
-    ]).start();
-  }, [headerFade, heroSlide, heroFade, contentSlide, contentFade, featureScale1, featureScale2, featureScale3, featureScale4]);
+  const viewShotRef = useRef<any>(null);
 
   return (
-    <LinearGradient colors={["#E2E8F0", "#F8FAFC", "#E2E8F0"]} style={styles.container}>
-      <SafeAreaView style={{ flex: 1 }}>
-        <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent={true} />
-        
-        {/* Light Full-Screen Background Image for texture */}
-        <Animated.View style={[StyleSheet.absoluteFill, { opacity: heroFade, zIndex: 0 }]}>
-          <Image 
-            source={require("../src/assets/images/hero-illustration.jpg")} 
-            style={{ width: "100%", height: "100%", opacity: 0.12 }} 
-            resizeMode="cover" 
-          />
-        </Animated.View>
+    <ViewShot
+      ref={viewShotRef}
+      options={{ format: "png", quality: 0.9 }}
+      style={{ flex: 1 }}
+    >
+      <LinearGradient
+        colors={["#F8FAFC", "#E0F2FE", "#F0FDF4"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.container}
+      >
+        {/* Ambient Background Elements */}
+        <View style={styles.topBlob} />
+        <View style={styles.bottomBlob} />
 
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} style={{ zIndex: 1 }}>
-          
-          {/* Centered Logo */}
-          <Animated.View style={[styles.header, { opacity: headerFade }]}>
-            <View style={styles.logoRow}>
-              <View style={styles.logoIcon}>
-                <Ionicons name="pulse" size={24} color="#FFF" />
-              </View>
-              <View style={styles.logoTextContainer}>
-                <Text style={styles.brandTitle}>
-                  Health<Text style={styles.brandTitleAccent}>Nexus</Text>
-                </Text>
-                <Text style={styles.brandTagline}>Your Health. Our Priority.</Text>
-              </View>
+        {/* Main Content Card */}
+        <View style={styles.contentContainer}>
+          {/* Logo Container with Glassmorphic Effect */}
+          <View style={styles.logoWrapper}>
+            <View style={styles.logoGlow} />
+            <View style={styles.logoCard}>
+              <Image
+                source={require("../src/assets/images/favicon.png")}
+                style={styles.logoImage}
+                resizeMode="contain"
+              />
             </View>
-          </Animated.View>
+          </View>
 
-          {/* Hero Image Block */}
-          <Animated.View style={[styles.heroSection, { opacity: heroFade, transform: [{ translateY: heroSlide }] }]}>
-            <Image 
-              source={require("../src/assets/images/hero-illustration.jpg")} 
-              style={styles.heroImage} 
-              resizeMode="cover" 
-            />
-          </Animated.View>
+          {/* Brand Typography */}
+          <View style={styles.textGroup}>
+            <Text style={styles.brandTitle}>HealthNexus</Text>
+            <View style={styles.dividerLine} />
+            <Text style={styles.brandTagline}>Your Health. Our Priority.</Text>
+          </View>
+        </View>
 
-          {/* Content Section */}
-          <Animated.View style={{ width: "100%", opacity: contentFade, transform: [{ translateY: contentSlide }], alignItems: "center" }}>
-            
-            {/* Welcome Text */}
-            <Text style={styles.welcomeTitle}>
-              Welcome to{"\n"}Health<Text style={styles.welcomeTitleAccent}>Nexus</Text>
-            </Text>
-
-            {/* Glassmorphic Features Card */}
-            <View style={styles.featuresCard}>
-              <Animated.View style={[styles.featureItem, { transform: [{ scale: featureScale1 }] }]}>
-                <View style={[styles.featureIconBox, { backgroundColor: "rgba(15, 118, 110, 0.15)", borderColor: "rgba(15, 118, 110, 0.4)" }]}>
-                  <MaterialCommunityIcons name="hospital-building" size={20} color="#0F766E" />
-                </View>
-                <Text style={styles.featureText}>Multi-Hospital{"\n"}Management</Text>
-              </Animated.View>
-              <Animated.View style={[styles.featureItem, { transform: [{ scale: featureScale2 }] }]}>
-                <View style={[styles.featureIconBox, { backgroundColor: "rgba(29, 78, 216, 0.15)", borderColor: "rgba(29, 78, 216, 0.4)" }]}>
-                  <Ionicons name="shield-checkmark" size={20} color="#1D4ED8" />
-                </View>
-                <Text style={styles.featureText}>Secure &{"\n"}Reliable</Text>
-              </Animated.View>
-              <Animated.View style={[styles.featureItem, { transform: [{ scale: featureScale3 }] }]}>
-                <View style={[styles.featureIconBox, { backgroundColor: "rgba(126, 34, 206, 0.15)", borderColor: "rgba(126, 34, 206, 0.4)" }]}>
-                  <Ionicons name="people" size={20} color="#7E22CE" />
-                </View>
-                <Text style={styles.featureText}>Role-Based{"\n"}Access</Text>
-              </Animated.View>
-              <Animated.View style={[styles.featureItem, { transform: [{ scale: featureScale4 }] }]}>
-                <View style={[styles.featureIconBox, { backgroundColor: "rgba(180, 83, 9, 0.15)", borderColor: "rgba(180, 83, 9, 0.4)" }]}>
-                  <MaterialCommunityIcons name="clock-outline" size={20} color="#B45309" />
-                </View>
-                <Text style={styles.featureText}>Seamless{"\n"}Experience</Text>
-              </Animated.View>
-            </View>
-
-            {/* Choose Portal Button */}
-            <TouchableOpacity
-              activeOpacity={0.85}
-              style={styles.buttonWrapper}
-              onPress={() => router.push("/select-portal")}
+        {/* Bottom Action Area */}
+        <View style={styles.footerContainer}>
+          <TouchableOpacity
+            activeOpacity={0.85}
+            style={styles.buttonWrapper}
+            onPress={() => router.push("/select-portal")}
+          >
+            <LinearGradient
+              colors={["#059669", "#06B6D4", "#0284C7"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.gradientButton}
             >
-              <LinearGradient
-                colors={["#0F766E", "#0284C7"]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.gradientButton}
-              >
-                <Text style={styles.buttonText}>Choose Portal</Text>
-                <Ionicons name="arrow-forward" size={18} color="#FFFFFF" style={styles.arrowIcon} />
-              </LinearGradient>
-            </TouchableOpacity>
+              <Text style={styles.buttonText}>Choose Portal</Text>
+              <Ionicons
+                name="arrow-forward"
+                size={18}
+                color="#FFFFFF"
+                style={styles.arrowIcon}
+              />
+            </LinearGradient>
+          </TouchableOpacity>
 
-            {/* Login Link */}
-            <TouchableOpacity onPress={() => router.push("/select-portal")} style={styles.loginLink}>
-              <Text style={styles.loginText}>Already have an account? <Text style={styles.loginTextBold}>Login</Text></Text>
-            </TouchableOpacity>
-
-          </Animated.View>
-        </ScrollView>
-      </SafeAreaView>
-    </LinearGradient>
+          <View style={styles.metaInfo}>
+            <Text style={styles.versionText}>HealthNexus v1.0</Text>
+            <View style={styles.dotSeparator} />
+            <Text style={styles.versionText}>Next-Gen Healthcare Platform</Text>
+          </View>
+        </View>
+      </LinearGradient>
+    </ViewShot>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 40,
-    paddingBottom: 40,
     alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 24,
+    paddingVertical: 52,
+    overflow: "hidden",
   },
-  header: {
-    alignItems: "center",
-    marginBottom: 24,
+  topBlob: {
+    position: "absolute",
+    top: -width * 0.25,
+    right: -width * 0.15,
+    width: width * 0.75,
+    height: width * 0.75,
+    borderRadius: width * 0.375,
+    backgroundColor: "rgba(6, 182, 212, 0.35)",
   },
-  logoRow: {
-    flexDirection: "row",
-    alignItems: "center",
+  bottomBlob: {
+    position: "absolute",
+    bottom: -width * 0.15,
+    left: -width * 0.15,
+    width: width * 0.65,
+    height: width * 0.65,
+    borderRadius: width * 0.325,
+    backgroundColor: "rgba(16, 185, 129, 0.3)",
   },
-  logoIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "#0284C7",
+  contentContainer: {
+    flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 10,
+    width: "100%",
+    maxWidth: 480,
   },
-  logoTextContainer: {
+  logoWrapper: {
+    alignItems: "center",
     justifyContent: "center",
+    marginBottom: 36,
+    position: "relative",
+  },
+  logoGlow: {
+    position: "absolute",
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    backgroundColor: "rgba(6, 182, 212, 0.25)",
+    transform: [{ scale: 1.15 }],
+  },
+  logoCard: {
+    width: 140,
+    height: 140,
+    borderRadius: 36,
+    backgroundColor: "rgba(255, 255, 255, 0.75)",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#94A3B8",
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.2,
+    shadowRadius: 28,
+    elevation: 8,
+    borderWidth: 1.5,
+    borderColor: "rgba(255, 255, 255, 1)",
+    overflow: "hidden",
+  },
+  logoImage: {
+    width: 125,
+    height: 125,
+  },
+  textGroup: {
+    alignItems: "center",
   },
   brandTitle: {
-    fontSize: 22,
-    fontWeight: "800",
-    color: "#0F172A",
-    letterSpacing: -0.5,
-  },
-  brandTitleAccent: {
-    color: "#0F766E",
-  },
-  brandTagline: {
-    fontSize: 12,
-    color: "#64748B",
-    fontWeight: "500",
-  },
-  heroSection: {
-    width: width - 40,
-    height: (width - 40) * 0.9,
-    borderRadius: 24,
-    overflow: "hidden",
-    marginBottom: 32,
-    backgroundColor: "#FFF",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.4)",
-  },
-  heroImage: {
-    width: "100%",
-    height: "100%",
-  },
-  welcomeTitle: {
     fontSize: 36,
     fontWeight: "800",
-    color: "#0B1F44",
-    textAlign: "center",
-    lineHeight: 44,
-    marginBottom: 32,
+    color: "#0F172A",
+    letterSpacing: -0.8,
+    marginBottom: 10,
   },
-  welcomeTitleAccent: {
-    color: "#1689E5",
+  dividerLine: {
+    width: 48,
+    height: 3.5,
+    backgroundColor: "#10B981",
+    borderRadius: 2,
+    marginBottom: 14,
   },
-  featuresCard: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    backgroundColor: "rgba(255, 255, 255, 0.25)",
-    borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.5)",
+  brandTagline: {
+    fontSize: 16,
+    color: "#475569",
+    fontWeight: "500",
+    letterSpacing: 0.3,
+  },
+  footerContainer: {
     width: "100%",
-    paddingVertical: 20,
-    paddingHorizontal: 12,
-    borderRadius: 20,
-    marginBottom: 32,
-  },
-  featureItem: {
+    maxWidth: 480,
     alignItems: "center",
-    flex: 1,
-  },
-  featureIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 8,
-    borderWidth: 1,
-  },
-  featureText: {
-    fontSize: 9,
-    color: "#0B1F44",
-    fontWeight: "700",
-    textAlign: "center",
-    lineHeight: 12,
+    paddingBottom: 16,
   },
   buttonWrapper: {
     width: "100%",
-    borderRadius: 30,
-    shadowColor: "#0284C7",
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.3,
-    shadowRadius: 16,
+    borderRadius: 18,
+    shadowColor: "#06B6D4",
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.35,
+    shadowRadius: 20,
     elevation: 8,
-    marginBottom: 20,
+    marginBottom: 24,
   },
   gradientButton: {
     flexDirection: "row",
-    height: 56,
-    borderRadius: 30,
+    height: 58,
+    borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
     width: "100%",
   },
   buttonText: {
     color: "#FFFFFF",
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: "700",
+    letterSpacing: 0.5,
   },
   arrowIcon: {
     marginLeft: 8,
   },
-  loginLink: {
-    padding: 8,
+  metaInfo: {
+    flexDirection: "row",
+    alignItems: "center",
   },
-  loginText: {
-    fontSize: 14,
+  versionText: {
+    fontSize: 12,
     color: "#475569",
     fontWeight: "500",
   },
-  loginTextBold: {
-    fontWeight: "700",
-    color: "#0284C7",
+  dotSeparator: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "#94A3B8",
+    marginHorizontal: 8,
   },
 });

@@ -16,10 +16,10 @@ import {
   DoctorResponse,
   getOnlineDoctors,
 } from "../../src/services/DoctorService";
-import { getSelectedHospitalId } from "../../src/storage/AuthStorage";
-import { subscribeTopic, unsubscribeTopic } from "../../src/services/websocket";
+import { getAuthToken } from "../../src/storage/AuthStorage";
+import { API_BASE_URL } from "../../src/services/api";
+import { Client } from "@stomp/stompjs";
 import Toast from "react-native-toast-message";
-import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
 
 export default function PatientDoctorProfileScreen() {
   const router = useRouter();
@@ -31,6 +31,7 @@ export default function PatientDoctorProfileScreen() {
   const [isOnline, setIsOnline] = useState<boolean>(false);
 
   useEffect(() => {
+    let stompClient: Client | null = null;
     let isActive = true;
 
     const setupPresence = async () => {
@@ -41,18 +42,30 @@ export default function PatientDoctorProfileScreen() {
           setIsOnline(initialOnline.includes(doctorId));
         }
 
-        const activeHospitalId = await getSelectedHospitalId();
-        if (!activeHospitalId) {
-          return;
+        const token = await getAuthToken();
+        if (token && isActive) {
+          const wsUrl = API_BASE_URL.replace(/^http/i, "ws") + "/ws-healthnexus";
+          stompClient = new Client({
+            brokerURL: wsUrl,
+            connectHeaders: { Authorization: `Bearer ${token}` },
+            reconnectDelay: 5000,
+            onConnect: () => {
+              stompClient?.subscribe("/topic/doctor-presence", (message) => {
+                if (message.body && isActive) {
+                  try {
+                    const presenceEvent = JSON.parse(message.body);
+                    if (presenceEvent.doctorId === doctorId) {
+                      setIsOnline(presenceEvent.online);
+                    }
+                  } catch {
+                    // Ignore malformed presence payload
+                  }
+                }
+              });
+            },
+          });
+          stompClient.activate();
         }
-
-        const presenceTopic = `/topic/hospital/${activeHospitalId}/doctor-presence`;
-
-        await subscribeTopic(presenceTopic, (presenceEvent: any) => {
-          if (isActive && presenceEvent && presenceEvent.doctorId === doctorId) {
-            setIsOnline(Boolean(presenceEvent.online));
-          }
-        });
       } catch (err) {
         console.error("Failed to setup real-time presence", err);
       }
@@ -62,27 +75,23 @@ export default function PatientDoctorProfileScreen() {
 
     return () => {
       isActive = false;
-      void getSelectedHospitalId().then((activeHospitalId) => {
-        if (activeHospitalId) {
-          unsubscribeTopic(`/topic/hospital/${activeHospitalId}/doctor-presence`);
-        }
-      });
+      if (stompClient) {
+        stompClient.deactivate();
+      }
     };
   }, [doctorId]);
 
   useEffect(() => {
     let isActive = true;
-    queueMicrotask(async () => {
-      if (!doctorId) {
-        if (isActive) {
-          setError("Doctor ID is missing.");
-          setLoading(false);
-        }
-        return;
-      }
+    if (!doctorId) {
+      setError("Doctor ID is missing.");
+      setLoading(false);
+      return;
+    }
 
+    const fetchDoctor = async () => {
       try {
-        if (isActive) setLoading(true);
+        setLoading(true);
         const data = await getDoctorById(doctorId);
         if (!isActive) return;
         setDoctor(data);
@@ -90,8 +99,8 @@ export default function PatientDoctorProfileScreen() {
         if (!isActive) return;
         setError(
           err?.response?.data?.message ||
-          err?.message ||
-          "Failed to load doctor profile.",
+            err?.message ||
+            "Failed to load doctor profile.",
         );
         Toast.show({
           type: "error",
@@ -101,8 +110,9 @@ export default function PatientDoctorProfileScreen() {
       } finally {
         if (isActive) setLoading(false);
       }
-    });
+    };
 
+    fetchDoctor();
     return () => {
       isActive = false;
     };
@@ -119,12 +129,10 @@ export default function PatientDoctorProfileScreen() {
 
   if (loading) {
     return (
-      <LoadingIndicator
-        message="Loading Doctor Profile..."
-        color="#0F766E"
-        fullScreen={true}
-        variant="all"
-      />
+      <SafeAreaView style={styles.centerContainer}>
+        <ActivityIndicator size="large" color="#0F766E" />
+        <Text style={styles.loadingText}>Loading profile...</Text>
+      </SafeAreaView>
     );
   }
 
@@ -135,7 +143,7 @@ export default function PatientDoctorProfileScreen() {
         <Text style={styles.errorText}>{error || "Doctor not found."}</Text>
         <TouchableOpacity
           style={styles.backButton}
-          onPress={() => router.back()}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace("/patient/doctors"))}
         >
           <Text style={styles.backButtonText}>Go Back</Text>
         </TouchableOpacity>
@@ -149,7 +157,7 @@ export default function PatientDoctorProfileScreen() {
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.headerBackButton}
-          onPress={() => router.back()}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace("/patient/doctors"))}
         >
           <Ionicons name="arrow-back" size={21} color="#0F172A" />
         </TouchableOpacity>
@@ -161,7 +169,7 @@ export default function PatientDoctorProfileScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {}
+        {/* Doctor Header */}
         <View style={styles.profileCard}>
           <View style={styles.avatarContainer}>
             <View style={styles.doctorAvatar}>
@@ -221,7 +229,7 @@ export default function PatientDoctorProfileScreen() {
           </View>
         </View>
 
-        {}
+        {/* Professional Information */}
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Professional Information</Text>
           <View style={styles.divider} />
@@ -242,7 +250,7 @@ export default function PatientDoctorProfileScreen() {
           />
         </View>
 
-        {}
+        {/* Consultation Information */}
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Consultation Information</Text>
           <View style={styles.divider} />
@@ -253,7 +261,7 @@ export default function PatientDoctorProfileScreen() {
           />
         </View>
 
-        {}
+        {/* Hospital Information */}
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Hospital Information</Text>
           <View style={styles.divider} />
@@ -269,7 +277,7 @@ export default function PatientDoctorProfileScreen() {
           />
         </View>
 
-        {}
+        {/* Action Buttons */}
         <View style={styles.actionContainer}>
           <TouchableOpacity
             style={styles.primaryButton}

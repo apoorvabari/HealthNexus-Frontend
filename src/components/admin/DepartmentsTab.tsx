@@ -1,11 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Picker } from "@react-native-picker/picker";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Animated,
   Modal,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -30,203 +27,30 @@ import {
 } from "../../services/HospitalService";
 import PrimaryButton from "../buttons/PrimaryButton";
 import CustomInput from "../inputs/CustomInput";
-import CustomSelect from "../inputs/CustomSelect";
 
 import { AdminTheme, getStatusStyle } from "../../constants/adminTheme";
 import PaginationControls from "../ui/PaginationControls";
 import SearchBar from "../ui/SearchBar";
-import LoadingIndicator from "../ui/LoadingIndicator";
-interface AnimatedDepartmentCardProps {
-  department: DepartmentResponse;
-  index: number;
-  hospital?: HospitalResponse;
-  openDoctors: (dept: DepartmentResponse) => void;
-  openAnalytics: (dept: DepartmentResponse) => void;
-  openEdit: (dept: DepartmentResponse) => void;
-  handleDelete: (id: string) => void;
-}
-
-function AnimatedDepartmentCard({
-  department,
-  index,
-  hospital,
-  openDoctors,
-  openAnalytics,
-  openEdit,
-  handleDelete,
-}: AnimatedDepartmentCardProps) {
-  const [animValue] = useState(() => new Animated.Value(0));
-
-  useEffect(() => {
-    animValue.setValue(0);
-    Animated.timing(animValue, {
-      toValue: 1,
-      duration: 380,
-      delay: index * 120, // staggered left-to-right slide one by one!
-      useNativeDriver: Platform.OS !== "web",
-    }).start();
-  }, [animValue, department.id, index]);
-
-  const translateX = animValue.interpolate({
-    inputRange: [0, 1],
-    outputRange: [-60, 0], // slide from left to right!
-  });
-
-  const opacity = animValue.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, 1],
-  });
-
-  const deptName: string = department.departmentName || "";
-  const status: string = (department.status || "ACTIVE").toUpperCase();
-  const isActive = status === "ACTIVE";
-
-  const deptLower = deptName.toLowerCase();
-  let iconName: any = "medical";
-  let iconColor = "#059669";
-  let iconBg = "#D1FAE5";
-  let watermarkColor = "#059669";
-  if (deptLower.includes("cardio") || deptLower.includes("heart")) {
-    iconName = "heart"; iconColor = "#2563EB"; iconBg = "#DBEAFE"; watermarkColor = "#2563EB";
-  } else if (deptLower.includes("ortho") || deptLower.includes("bone")) {
-    iconName = "body"; iconColor = "#059669"; iconBg = "#D1FAE5"; watermarkColor = "#059669";
-  } else if (deptLower.includes("neuro") || deptLower.includes("brain")) {
-    iconName = "flash"; iconColor = "#7C3AED"; iconBg = "#EDE9FE"; watermarkColor = "#7C3AED";
-  } else if (deptLower.includes("eye") || deptLower.includes("ophthal")) {
-    iconName = "eye"; iconColor = "#0891B2"; iconBg = "#CFFAFE"; watermarkColor = "#0891B2";
-  } else if (deptLower.includes("dental") || deptLower.includes("teeth")) {
-    iconName = "happy"; iconColor = "#DB2777"; iconBg = "#FCE7F3"; watermarkColor = "#DB2777";
-  } else if (deptLower.includes("paediat") || deptLower.includes("child") || deptLower.includes("pedia")) {
-    iconName = "people"; iconColor = "#D97706"; iconBg = "#FEF3C7"; watermarkColor = "#D97706";
-  } else if (deptLower.includes("oncol") || deptLower.includes("cancer")) {
-    iconName = "nuclear"; iconColor = "#DC2626"; iconBg = "#FEE2E2"; watermarkColor = "#DC2626";
-  } else if (deptLower.includes("gyne") || deptLower.includes("obst")) {
-    iconName = "rose"; iconColor = "#EC4899"; iconBg = "#FCE7F3"; watermarkColor = "#EC4899";
-  } else if (deptLower.includes("radiol") || deptLower.includes("imaging")) {
-    iconName = "scan"; iconColor = "#0284C7"; iconBg = "#E0F2FE"; watermarkColor = "#0284C7";
-  } else if (deptLower.includes("emergency") || deptLower.includes("icu")) {
-    iconName = "warning"; iconColor = "#DC2626"; iconBg = "#FEE2E2"; watermarkColor = "#DC2626";
-  } else if (deptLower.includes("surg")) {
-    iconName = "cut"; iconColor = "#0891B2"; iconBg = "#CFFAFE"; watermarkColor = "#0891B2";
-  }
-
-  return (
-    <Animated.View
-      style={[
-        styles.richCard,
-        {
-          opacity,
-          transform: [{ translateX }],
-        },
-      ]}
-    >
-      {/* Card Body */}
-      <View style={styles.richCardBody}>
-        {/* Left Icon */}
-        <View style={[styles.deptIconBox, { backgroundColor: iconBg }]}>
-          <Ionicons name={iconName} size={36} color={iconColor} />
-        </View>
-
-        {/* Middle Content */}
-        <View style={styles.richCardContent}>
-          {/* Status Badge */}
-          <View style={[styles.statusPill, { backgroundColor: isActive ? "#D1FAE5" : "#FEE2E2" }]}>
-            <View style={[styles.statusDot, { backgroundColor: isActive ? "#10B981" : "#EF4444" }]} />
-            <Text style={[styles.statusPillText, { color: isActive ? "#065F46" : "#991B1B" }]}>
-              {status}
-            </Text>
-          </View>
-
-          {/* Name */}
-          <Text style={styles.richCardTitle} numberOfLines={1}>
-            {deptName}
-          </Text>
-
-          {/* Code row */}
-          <View style={styles.richCardMetaRow}>
-            <Ionicons name="document-text-outline" size={13} color="#64748B" />
-            <Text style={styles.richCardMetaText}>
-              Code: <Text style={{ fontWeight: "700", color: "#1E293B" }}>{department.departmentCode || "—"}</Text>
-            </Text>
-          </View>
-
-          {/* Hospital row */}
-          <View style={styles.richCardMetaRow}>
-            <Ionicons name="business-outline" size={13} color="#64748B" />
-            <Text style={styles.richCardMetaText} numberOfLines={1}>
-              Hospital:{" "}
-              <Text style={{ fontWeight: "700", color: "#1E293B" }}>
-                {hospital?.hospitalName || department.hospitalName || "Unknown"}
-              </Text>
-            </Text>
-          </View>
-
-          {/* Description */}
-          {department.description ? (
-            <Text style={styles.richCardDesc} numberOfLines={2}>
-              {department.description}
-            </Text>
-          ) : null}
-        </View>
-
-        {/* Watermark icon top-right */}
-        <View style={styles.richCardWatermark}>
-          <Ionicons name={iconName} size={72} color={watermarkColor} style={{ opacity: 0.08 }} />
-        </View>
-      </View>
-
-      {/* Divider */}
-      <View style={styles.richCardDivider} />
-
-      {/* Action Buttons */}
-      <View style={styles.richCardActions}>
-        <TouchableOpacity
-          onPress={() => openDoctors(department)}
-          style={[styles.richActionBtn, { backgroundColor: "#ECFDF5" }]}
-        >
-          <Ionicons name="people" size={15} color="#059669" />
-          <Text style={[styles.richActionText, { color: "#059669" }]}>Doctors</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={() => openAnalytics(department)}
-          style={[styles.richActionBtn, { backgroundColor: "#EFF6FF" }]}
-        >
-          <Ionicons name="stats-chart" size={15} color="#2563EB" />
-          <Text style={[styles.richActionText, { color: "#2563EB" }]}>Stats</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={() => openEdit(department)}
-          style={[styles.richActionBtn, { backgroundColor: "#F5F3FF" }]}
-        >
-          <Ionicons name="create" size={15} color="#7C3AED" />
-          <Text style={[styles.richActionText, { color: "#7C3AED" }]}>Edit</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={() => handleDelete(department.id)}
-          style={[styles.richActionBtn, { backgroundColor: "#FEF2F2" }]}
-        >
-          <Ionicons name="trash" size={15} color="#EF4444" />
-          <Text style={[styles.richActionText, { color: "#EF4444" }]}>Delete</Text>
-        </TouchableOpacity>
-      </View>
-    </Animated.View>
-  );
-}
 
 interface DepartmentsTabProps {
-  selectedHospitalId?: string;
+  onNavigateToDoctors?: (opts?: {
+    filter?: "NEEDS_VERIFICATION" | "NEEDS_ASSIGNMENT" | "APPROVED" | "ALL";
+    search?: string;
+  }) => void;
 }
 
-export default function DepartmentsTab({ selectedHospitalId }: DepartmentsTabProps = {}) {
+export default function DepartmentsTab({
+  onNavigateToDoctors,
+}: DepartmentsTabProps = {}) {
   // =========================================================
   // DEPARTMENT DATA
   // =========================================================
 
   const [departments, setDepartments] = useState<DepartmentResponse[]>([]);
   const [hospitals, setHospitals] = useState<HospitalResponse[]>([]);
+  const [deptCounts, setDeptCounts] = useState<
+    Record<string, { total: number; active: number }>
+  >({});
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -251,6 +75,7 @@ export default function DepartmentsTab({ selectedHospitalId }: DepartmentsTabPro
     useState<DepartmentResponse | null>(null);
 
   const [doctors, setDoctors] = useState<DepartmentDoctorResponse[]>([]);
+  const [doctorModalSearch, setDoctorModalSearch] = useState("");
   const [doctorPage, setDoctorPage] = useState(0);
   const [doctorTotalPages, setDoctorTotalPages] = useState(0);
   const [doctorTotalElements, setDoctorTotalElements] = useState(0);
@@ -272,20 +97,40 @@ export default function DepartmentsTab({ selectedHospitalId }: DepartmentsTabPro
   // =========================================================
 
   const [showModal, setShowModal] = useState(false);
+  const [showHospitalDropdown, setShowHospitalDropdown] = useState(false);
 
   const [dId, setDId] = useState("");
   const [dHospitalId, setDHospitalId] = useState("");
   const [dCode, setDCode] = useState("");
   const [dName, setDName] = useState("");
   const [dDesc, setDDesc] = useState("");
-  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
-
-  const PAGE_SIZE = 3;
-
-
 
   // =========================================================
   // INITIAL / PAGE LOAD
+  // =========================================================
+
+  useEffect(() => {
+    fetchData(searchQuery, page);
+  }, [page]);
+
+  // =========================================================
+  // SEARCH DEBOUNCE
+  // =========================================================
+
+  useEffect(() => {
+    const delayDebounceFn = setTimeout(() => {
+      if (page === 0) {
+        fetchData(searchQuery, 0);
+      } else {
+        setPage(0);
+      }
+    }, 500);
+
+    return () => clearTimeout(delayDebounceFn);
+  }, [searchQuery]);
+
+  // =========================================================
+  // FETCH DEPARTMENTS + HOSPITALS
   // =========================================================
 
   const fetchData = async (search = "", pageNum = 0) => {
@@ -294,24 +139,42 @@ export default function DepartmentsTab({ selectedHospitalId }: DepartmentsTabPro
       setError(false);
 
       const [deptData, hospData] = await Promise.all([
-        getAllDepartments(search, pageNum, PAGE_SIZE, selectedHospitalId),
+        getAllDepartments(search, pageNum, 4),
         getAllHospitals("", 0, 1000),
       ]);
 
-      setDepartments(deptData?.content || []);
-      setTotalPages(deptData?.totalPages || 0);
-      setTotalElements(deptData?.totalElements || 0);
+      setDepartments(deptData.content);
+      setTotalPages(deptData.totalPages);
+      setTotalElements(deptData.totalElements);
 
-      const hospitalList = hospData?.content || hospData || [];
+      const hospitalList = hospData.content || hospData;
 
       setHospitals(hospitalList as HospitalResponse[]);
 
-      if (selectedHospitalId) {
-        setDHospitalId(selectedHospitalId);
-      } else if (
-        hospitalList.length > 0 &&
-        !dHospitalId
-      ) {
+      // Load doctor counts per visible department in parallel (non-fatal)
+      if (deptData.content && deptData.content.length > 0) {
+        const countEntries = await Promise.all(
+          deptData.content.map(async (d) => {
+            try {
+              const stats = await getDepartmentAnalytics(d.id);
+              return [
+                d.id,
+                {
+                  total: stats?.totalDoctors ?? 0,
+                  active: stats?.activeDoctors ?? 0,
+                },
+              ] as const;
+            } catch {
+              return [d.id, { total: 0, active: 0 }] as const;
+            }
+          }),
+        );
+        setDeptCounts(Object.fromEntries(countEntries));
+      } else {
+        setDeptCounts({});
+      }
+
+      if (hospitalList.length > 0 && !dHospitalId) {
         setDHospitalId(hospitalList[0].id);
       }
     } catch (err) {
@@ -327,21 +190,6 @@ export default function DepartmentsTab({ selectedHospitalId }: DepartmentsTabPro
       setLoading(false);
     }
   };
-
-  useEffect(() => {
-    const delayDebounceFn = setTimeout(() => {
-      void fetchData(searchQuery, page);
-    }, 500);
-
-    return () => clearTimeout(delayDebounceFn);
-  // fetchData intentionally remains outside useCallback; the timeout provides debounce behavior.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchQuery, page, selectedHospitalId]);
-
-  // =========================================================
-  // FETCH DEPARTMENTS + HOSPITALS
-  // =========================================================
-
 
   // =========================================================
   // ADD DEPARTMENT
@@ -359,6 +207,7 @@ export default function DepartmentsTab({ selectedHospitalId }: DepartmentsTabPro
       setDHospitalId("");
     }
 
+    setShowHospitalDropdown(false);
     setShowModal(true);
   };
 
@@ -373,6 +222,7 @@ export default function DepartmentsTab({ selectedHospitalId }: DepartmentsTabPro
     setDName(department.departmentName || "");
     setDDesc(department.description || "");
 
+    setShowHospitalDropdown(false);
     setShowModal(true);
   };
 
@@ -381,26 +231,13 @@ export default function DepartmentsTab({ selectedHospitalId }: DepartmentsTabPro
   // =========================================================
 
   const handleSave = async () => {
-    const newErrors: Record<string, string> = {};
-
-    if (!dHospitalId) {
-      newErrors.hospital = "Please select a hospital.";
-    }
-    if (!dCode.trim()) {
-      newErrors.code = "Department code is required.";
-    }
-    if (!dName.trim()) {
-      newErrors.name = "Department name is required.";
-    }
-
-    setFormErrors(newErrors);
-
-    if (Object.keys(newErrors).length > 0) {
+    if (!dHospitalId || !dCode.trim() || !dName.trim()) {
       Toast.show({
         type: "error",
         text1: "Validation Error",
-        text2: "Please fill in all mandatory department fields.",
+        text2: "Hospital, Code and Name are required",
       });
+
       return;
     }
 
@@ -491,11 +328,7 @@ export default function DepartmentsTab({ selectedHospitalId }: DepartmentsTabPro
       setShowDoctorsModal(true);
       setDoctorsLoading(true);
 
-      const data = await getDoctorsByDepartment(
-        department.id,
-        0,
-        10
-      );
+      const data = await getDoctorsByDepartment(department.id, 0, 10);
 
       setDoctors(data.content);
       setDoctorPage(data.pageNumber);
@@ -530,7 +363,7 @@ export default function DepartmentsTab({ selectedHospitalId }: DepartmentsTabPro
       const data = await getDoctorsByDepartment(
         selectedDepartment.id,
         newPage,
-        10
+        10,
       );
 
       setDoctors(data.content);
@@ -605,30 +438,18 @@ export default function DepartmentsTab({ selectedHospitalId }: DepartmentsTabPro
   // =========================================================
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
-
+    <View style={styles.container}>
       {/* =====================================================
           SECTION HEADER
       ===================================================== */}
 
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>
-          Manage Departments
-        </Text>
+        <Text style={styles.sectionTitle}>Manage Departments</Text>
 
-        <TouchableOpacity
-          onPress={openAdd}
-          style={styles.addBtn}
-        >
-          <Text style={styles.addBtnText}>
-            Add Dept
-          </Text>
+        <TouchableOpacity onPress={openAdd} style={styles.addBtn}>
+          <Text style={styles.addBtnText}>Add Dept</Text>
 
-          <Ionicons
-            name="add"
-            size={16}
-            color="#fff"
-          />
+          <Ionicons name="add" size={16} color="#fff" />
         </TouchableOpacity>
       </View>
 
@@ -638,10 +459,7 @@ export default function DepartmentsTab({ selectedHospitalId }: DepartmentsTabPro
 
       <SearchBar
         value={searchQuery}
-        onChangeText={(text) => {
-          setSearchQuery(text);
-          setPage(0);
-        }}
+        onChangeText={setSearchQuery}
         placeholder="Search departments..."
       />
 
@@ -650,39 +468,185 @@ export default function DepartmentsTab({ selectedHospitalId }: DepartmentsTabPro
       ===================================================== */}
 
       {loading && departments.length === 0 ? (
-        <LoadingIndicator
-          message="Loading Clinical Departments..."
-          color={AdminTheme.primary}
-          variant="all"
-        />
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={AdminTheme.primary} />
+        </View>
       ) : error ? (
         <View style={styles.center}>
-          <Text style={{color: AdminTheme.danger, marginBottom: 12}}>Failed to load departments</Text>
-          <TouchableOpacity onPress={() => fetchData(searchQuery, page)} style={{backgroundColor: AdminTheme.primary, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8}}>
-            <Text style={{color: "#FFF", fontWeight: "600"}}>Retry</Text>
+          <Text style={{ color: AdminTheme.danger, marginBottom: 12 }}>
+            Failed to load departments
+          </Text>
+          <TouchableOpacity
+            onPress={() => fetchData(searchQuery, page)}
+            style={{
+              backgroundColor: AdminTheme.primary,
+              paddingHorizontal: 16,
+              paddingVertical: 8,
+              borderRadius: 8,
+            }}
+          >
+            <Text style={{ color: "#FFF", fontWeight: "600" }}>Retry</Text>
           </TouchableOpacity>
         </View>
       ) : departments.length === 0 ? (
         <View style={styles.emptyState}>
-          <Text style={styles.emptyStateText}>
-            No departments found.
-          </Text>
+          <Text style={styles.emptyStateText}>No departments found.</Text>
         </View>
       ) : (
         <View style={{ gap: 16, paddingBottom: 16 }}>
-          {departments.map((department, index) => {
-            const hospital = hospitals.find((h) => h.id === department.hospitalId);
+          {departments.map((department) => {
+            const hospital = hospitals.find(
+              (h) => h.id === department.hospitalId,
+            );
             return (
-              <AnimatedDepartmentCard
+              <View
                 key={department.id}
-                department={department}
-                index={index}
-                hospital={hospital}
-                openDoctors={openDoctors}
-                openAnalytics={openAnalytics}
-                openEdit={openEdit}
-                handleDelete={handleDelete}
-              />
+                style={[
+                  styles.verticalCard,
+                  { borderTopColor: AdminTheme.primary, borderTopWidth: 4 },
+                ]}
+              >
+                <View style={styles.verticalCardContent}>
+                  <Text style={styles.tableRowTitle} numberOfLines={1}>
+                    {department.departmentName}
+                  </Text>
+                  <Text style={styles.tableRowSubtitle} numberOfLines={1}>
+                    Department Code: {department.departmentCode}
+                  </Text>
+                  <Text style={styles.tableRowSubtitle} numberOfLines={1}>
+                    Hospital: {hospital?.hospitalName || "Unknown"}
+                  </Text>
+
+                  {deptCounts[department.id] && (
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 6,
+                        marginTop: 6,
+                        alignSelf: "flex-start",
+                        backgroundColor: AdminTheme.primaryBg,
+                        paddingHorizontal: 10,
+                        paddingVertical: 4,
+                        borderRadius: 999,
+                      }}
+                    >
+                      <Ionicons
+                        name="people-outline"
+                        size={13}
+                        color={AdminTheme.primary}
+                      />
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          fontWeight: "600",
+                          color: AdminTheme.primary,
+                        }}
+                      >
+                        {deptCounts[department.id].total}{" "}
+                        {deptCounts[department.id].total === 1
+                          ? "doctor"
+                          : "doctors"}{" "}
+                        · {deptCounts[department.id].active} active
+                      </Text>
+                    </View>
+                  )}
+
+                  {department.description ? (
+                    <Text
+                      style={[
+                        styles.tableRowSubtitle,
+                        { fontStyle: "italic", marginTop: 4 },
+                      ]}
+                      numberOfLines={2}
+                    >
+                      {department.description}
+                    </Text>
+                  ) : null}
+                </View>
+
+                <View style={styles.verticalCardActions}>
+                  <TouchableOpacity
+                    onPress={() => openDoctors(department)}
+                    style={styles.cardActionBtn}
+                  >
+                    <Ionicons
+                      name="people-outline"
+                      size={16}
+                      color={AdminTheme.primary}
+                    />
+                    <Text
+                      style={{
+                        color: AdminTheme.primary,
+                        fontSize: 13,
+                        fontWeight: "600",
+                      }}
+                    >
+                      Doctors
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => openAnalytics(department)}
+                    style={styles.cardActionBtn}
+                  >
+                    <Ionicons
+                      name="stats-chart-outline"
+                      size={16}
+                      color={AdminTheme.info}
+                    />
+                    <Text
+                      style={{
+                        color: AdminTheme.info,
+                        fontSize: 13,
+                        fontWeight: "600",
+                      }}
+                    >
+                      Stats
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => openEdit(department)}
+                    style={styles.cardActionBtn}
+                  >
+                    <Ionicons
+                      name="create-outline"
+                      size={16}
+                      color={AdminTheme.info}
+                    />
+                    <Text
+                      style={{
+                        color: AdminTheme.info,
+                        fontSize: 13,
+                        fontWeight: "600",
+                      }}
+                    >
+                      Edit
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => handleDelete(department.id)}
+                    style={styles.cardActionBtn}
+                  >
+                    <Ionicons
+                      name="trash-outline"
+                      size={16}
+                      color={AdminTheme.danger}
+                    />
+                    <Text
+                      style={{
+                        color: AdminTheme.danger,
+                        fontSize: 13,
+                        fontWeight: "600",
+                      }}
+                    >
+                      Delete
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
             );
           })}
         </View>
@@ -710,101 +674,155 @@ export default function DepartmentsTab({ selectedHospitalId }: DepartmentsTabPro
         visible={showModal}
         transparent
         animationType="slide"
-        onRequestClose={() => setShowModal(false)}
+        onRequestClose={() => {
+          setShowHospitalDropdown(false);
+          setShowModal(false);
+        }}
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContainer}>
-
             <View style={styles.modalHeaderRow}>
               <Text style={styles.modalTitle}>
-                {dId
-                  ? "Edit Department"
-                  : "Add Department"}
+                {dId ? "Edit Department" : "Add Department"}
               </Text>
 
               <TouchableOpacity
-                onPress={() => setShowModal(false)}
+                onPress={() => {
+                  setShowHospitalDropdown(false);
+                  setShowModal(false);
+                }}
               >
-                <Ionicons
-                  name="close"
-                  size={24}
-                  color="#64748B"
-                />
+                <Ionicons name="close" size={24} color="#64748B" />
               </TouchableOpacity>
             </View>
 
             <ScrollView
-              style={{
-                maxHeight: 400,
-                marginTop: 10,
-              }}
+              style={styles.modalBodyScroll}
+              contentContainerStyle={{ paddingBottom: 8 }}
               showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
             >
-              <CustomSelect
-                label="Select Hospital *"
-                value={dHospitalId}
-                onValueChange={(val) => {
-                  setDHospitalId(val);
-                  if (formErrors.hospital) setFormErrors((prev) => ({ ...prev, hospital: "" }));
-                }}
-                error={formErrors.hospital}
-                options={hospitals.map((hospital) => ({
-                  label: hospital.hospitalName,
-                  value: hospital.id,
-                }))}
-                placeholder="-- Choose Hospital --"
-              />
+              <Text style={styles.label}>Select Hospital</Text>
+
+              <View style={styles.dropdownWrapper}>
+                <TouchableOpacity
+                  style={styles.dropdownTrigger}
+                  onPress={() => setShowHospitalDropdown((prev) => !prev)}
+                  activeOpacity={0.75}
+                >
+                  <Text
+                    style={[
+                      styles.dropdownTriggerText,
+                      !dHospitalId && { color: "#64748B" },
+                    ]}
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                  >
+                    {hospitals.find((h) => h.id === dHospitalId)?.hospitalName ||
+                      (hospitals.length === 0
+                        ? "No hospitals available"
+                        : "Select a hospital")}
+                  </Text>
+                  <Ionicons
+                    name={showHospitalDropdown ? "chevron-up" : "chevron-down"}
+                    size={18}
+                    color="#475569"
+                  />
+                </TouchableOpacity>
+
+                {showHospitalDropdown && (
+                  <View style={styles.dropdownList}>
+                    <ScrollView
+                      nestedScrollEnabled
+                      style={{ maxHeight: 160 }}
+                      showsVerticalScrollIndicator={true}
+                    >
+                      {hospitals.length === 0 ? (
+                        <Text style={styles.dropdownEmptyText}>
+                          No hospitals found. Create a hospital first.
+                        </Text>
+                      ) : (
+                        hospitals.map((hospital) => {
+                          const selected = dHospitalId === hospital.id;
+                          return (
+                            <TouchableOpacity
+                              key={hospital.id}
+                              style={[
+                                styles.dropdownItem,
+                                selected && styles.dropdownItemSelected,
+                              ]}
+                              onPress={() => {
+                                setDHospitalId(hospital.id);
+                                setShowHospitalDropdown(false);
+                              }}
+                            >
+                              <Text
+                                style={[
+                                  styles.dropdownItemText,
+                                  selected && styles.dropdownItemTextSelected,
+                                ]}
+                                numberOfLines={2}
+                              >
+                                {hospital.hospitalName}
+                              </Text>
+                              {selected && (
+                                <Ionicons
+                                  name="checkmark"
+                                  size={16}
+                                  color={AdminTheme.primary}
+                                />
+                              )}
+                            </TouchableOpacity>
+                          );
+                        })
+                      )}
+                    </ScrollView>
+                  </View>
+                )}
+              </View>
 
               <CustomInput
-                label="Department Code *"
+                label="Department Code"
                 value={dCode}
-                onChangeText={(t) => {
-                  setDCode(t);
-                  if (formErrors.code) setFormErrors((prev) => ({ ...prev, code: "" }));
-                }}
-                error={formErrors.code}
-                placeholder="e.g. CARD-01"
+                onChangeText={setDCode}
               />
 
               <CustomInput
-                label="Department Name *"
+                label="Department Name"
                 value={dName}
-                onChangeText={(t) => {
-                  setDName(t);
-                  if (formErrors.name) setFormErrors((prev) => ({ ...prev, name: "" }));
-                }}
-                error={formErrors.name}
-                placeholder="e.g. Cardiology"
+                onChangeText={setDName}
               />
 
               <CustomInput
                 label="Description"
                 value={dDesc}
                 onChangeText={setDDesc}
-                placeholder="Brief description of department"
               />
-
-              <View style={styles.modalActionRow}>
-                <TouchableOpacity
-                  onPress={() => setShowModal(false)}
-                  style={styles.modalCancelBtn}
-                >
-                  <Text style={styles.modalCancelText}>
-                    Cancel
-                  </Text>
-                </TouchableOpacity>
-
-                <PrimaryButton
-                  title="Save"
-                  onPress={handleSave}
-                  loading={saving}
-                  style={{
-                    paddingHorizontal: 30,
-                  }}
-                />
-              </View>
             </ScrollView>
 
+            <View style={styles.modalActionRow}>
+              <TouchableOpacity
+                onPress={() => {
+                  setShowHospitalDropdown(false);
+                  setShowModal(false);
+                }}
+                style={styles.modalCancelBtn}
+              >
+                <Text style={styles.modalCancelText}>Cancel</Text>
+              </TouchableOpacity>
+
+              <PrimaryButton
+                title="Save"
+                onPress={handleSave}
+                loading={saving}
+                style={{
+                  flex: 1,
+                  width: "auto",
+                  paddingVertical: 12,
+                  paddingHorizontal: 16,
+                }}
+              />
+            </View>
           </View>
         </View>
       </Modal>
@@ -822,42 +840,41 @@ export default function DepartmentsTab({ selectedHospitalId }: DepartmentsTabPro
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContainer}>
-
             <View style={styles.modalHeaderRow}>
-
               <View>
-                <Text style={styles.modalTitle}>
-                  Doctors
-                </Text>
+                <Text style={styles.modalTitle}>Doctors</Text>
 
                 <Text style={styles.modalSubtitle}>
-                  {selectedDepartment?.departmentName ||
-                    "Department"}
+                  {selectedDepartment?.departmentName || "Department"}
                 </Text>
               </View>
 
               <TouchableOpacity
-                onPress={closeDoctorsModal}
+                onPress={() => {
+                  setDoctorModalSearch("");
+                  closeDoctorsModal();
+                }}
               >
-                <Ionicons
-                  name="close"
-                  size={24}
-                  color="#64748B"
-                />
+                <Ionicons name="close" size={24} color="#64748B" />
               </TouchableOpacity>
-
             </View>
+
+            {!doctorsLoading && doctors.length > 0 && (
+              <View style={{ marginBottom: 10 }}>
+                <SearchBar
+                  value={doctorModalSearch}
+                  onChangeText={setDoctorModalSearch}
+                  placeholder="Search assigned doctors by name, specialization, or license..."
+                />
+              </View>
+            )}
 
             {doctorsLoading ? (
               <View style={styles.center}>
-                <ActivityIndicator
-                  size="large"
-                  color={AdminTheme.primary}
-                />
+                <ActivityIndicator size="large" color={AdminTheme.primary} />
               </View>
             ) : doctors.length === 0 ? (
               <View style={styles.emptyState}>
-
                 <Ionicons
                   name="people-outline"
                   size={40}
@@ -865,66 +882,170 @@ export default function DepartmentsTab({ selectedHospitalId }: DepartmentsTabPro
                 />
 
                 <Text style={styles.emptyStateText}>
-                  No doctors assigned to this department.
+                  No doctors assigned to this department yet.
                 </Text>
-
+                <Text
+                  style={[
+                    styles.emptyStateText,
+                    { fontSize: 12, marginTop: 6, opacity: 0.85 },
+                  ]}
+                >
+                  Doctors must be verified before they can be assigned to a department. Review pending doctors in the Verify Doctors tab.
+                </Text>
+                {onNavigateToDoctors && (
+                  <TouchableOpacity
+                    onPress={() => {
+                      setDoctorModalSearch("");
+                      closeDoctorsModal();
+                      onNavigateToDoctors({ filter: "NEEDS_VERIFICATION" });
+                    }}
+                    style={{
+                      marginTop: 14,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 6,
+                      backgroundColor: AdminTheme.primary,
+                      paddingHorizontal: 14,
+                      paddingVertical: 9,
+                      borderRadius: 10,
+                    }}
+                  >
+                    <Ionicons
+                      name="checkmark-circle-outline"
+                      size={16}
+                      color="#FFFFFF"
+                    />
+                    <Text
+                      style={{
+                        color: "#FFFFFF",
+                        fontSize: 13,
+                        fontWeight: "700",
+                      }}
+                    >
+                      Verify doctors in Doctors tab
+                    </Text>
+                  </TouchableOpacity>
+                )}
               </View>
             ) : (
               <ScrollView
                 style={{ maxHeight: 400 }}
                 showsVerticalScrollIndicator={false}
               >
-                {doctors.map((doctor) => (
-                  <View
-                    key={doctor.id}
-                    style={styles.doctorCard}
-                  >
+                {doctors
+                  .filter((doc) => {
+                    const q = doctorModalSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      (doc.accountName || "").toLowerCase().includes(q) ||
+                      (doc.specialization || "").toLowerCase().includes(q) ||
+                      (doc.licenseNumber || "").toLowerCase().includes(q)
+                    );
+                  })
+                  .map((doctor) => (
+                  <View key={doctor.id} style={styles.doctorCard}>
                     <View style={styles.doctorInfo}>
-
                       <Text style={styles.doctorName}>
                         {doctor.accountName || "Doctor"}
                       </Text>
 
                       <Text style={styles.doctorDetail}>
-                        Specialization:{" "}
-                        {doctor.specialization || "N/A"}
+                        Specialization: {doctor.specialization || "N/A"}
                       </Text>
 
                       <Text style={styles.doctorDetail}>
-                        Qualification:{" "}
-                        {doctor.qualification || "N/A"}
+                        Qualification: {doctor.qualification || "N/A"}
                       </Text>
 
                       <Text style={styles.doctorDetail}>
-                        Experience:{" "}
-                        {doctor.experience ?? 0} years
+                        Experience: {doctor.experience ?? 0} years
                       </Text>
 
                       <Text style={styles.doctorDetail}>
-                        License:{" "}
-                        {doctor.licenseNumber || "N/A"}
+                        License: {doctor.licenseNumber || "N/A"}
                       </Text>
 
-                      <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
-                        <View style={styles.statusBadge}>
-                          <Text style={styles.statusText}>
-                            {doctor.status || "N/A"}
-                          </Text>
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          flexWrap: "wrap",
+                          gap: 8,
+                          marginTop: 8,
+                        }}
+                      >
+                        <View style={{ flexDirection: "row", gap: 8 }}>
+                          <View style={styles.statusBadge}>
+                            <Text style={styles.statusText}>
+                              {doctor.status || "N/A"}
+                            </Text>
+                          </View>
+
+                          {(() => {
+                            const vStatus =
+                              doctor.verificationStatus || "PENDING";
+                            const vStyle = getStatusStyle(vStatus);
+                            return (
+                              <View
+                                style={[
+                                  styles.statusBadge,
+                                  { backgroundColor: vStyle.bg },
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.statusText,
+                                    { color: vStyle.text },
+                                  ]}
+                                >
+                                  {vStatus}
+                                </Text>
+                              </View>
+                            );
+                          })()}
                         </View>
 
-                        {(() => {
-                          const vStatus = doctor.verificationStatus || "PENDING";
-                          const vStyle = getStatusStyle(vStatus);
-                          return (
-                            <View style={[styles.statusBadge, { backgroundColor: vStyle.bg }]}>
-                              <Text style={[styles.statusText, { color: vStyle.text }]}>
-                                {vStatus}
-                              </Text>
-                            </View>
-                          );
-                        })()}
+                        {onNavigateToDoctors && (
+                          <TouchableOpacity
+                            onPress={() => {
+                              setDoctorModalSearch("");
+                              closeDoctorsModal();
+                              onNavigateToDoctors({
+                                filter: "ALL",
+                                search:
+                                  doctor.accountName ||
+                                  doctor.licenseNumber ||
+                                  "",
+                              });
+                            }}
+                            style={{
+                              flexDirection: "row",
+                              alignItems: "center",
+                              gap: 4,
+                              backgroundColor: AdminTheme.primaryBg,
+                              paddingHorizontal: 10,
+                              paddingVertical: 6,
+                              borderRadius: 8,
+                            }}
+                          >
+                            <Ionicons
+                              name="open-outline"
+                              size={14}
+                              color={AdminTheme.primary}
+                            />
+                            <Text
+                              style={{
+                                fontSize: 12,
+                                fontWeight: "700",
+                                color: AdminTheme.primary,
+                              }}
+                            >
+                              Manage assignment
+                            </Text>
+                          </TouchableOpacity>
+                        )}
                       </View>
-
                     </View>
                   </View>
                 ))}
@@ -933,22 +1054,18 @@ export default function DepartmentsTab({ selectedHospitalId }: DepartmentsTabPro
 
             {/* Doctor Pagination */}
 
-            {!doctorsLoading &&
-              doctors.length > 0 && (
-                <PaginationControls
-                  currentPage={doctorPage}
-                  totalPages={doctorTotalPages}
-                  totalElements={doctorTotalElements}
-                  onPageChange={loadDoctorPage}
-                />
-              )}
-
+            {!doctorsLoading && doctors.length > 0 && (
+              <PaginationControls
+                currentPage={doctorPage}
+                totalPages={doctorTotalPages}
+                totalElements={doctorTotalElements}
+                onPageChange={loadDoctorPage}
+              />
+            )}
           </View>
         </View>
       </Modal>
 
-      {/* =====================================================
-          ANALYTICS MODAL
       {/* =====================================================
           ANALYTICS MODAL
           IMPORTANT: SIBLING OF OTHER MODALS
@@ -957,160 +1074,94 @@ export default function DepartmentsTab({ selectedHospitalId }: DepartmentsTabPro
       <Modal
         visible={showAnalyticsModal}
         transparent
-        animationType="fade"
+        animationType="slide"
         onRequestClose={closeAnalyticsModal}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.analyticsModalCard}>
+          <View style={styles.modalContainer}>
+            <View style={styles.modalHeaderRow}>
+              <View>
+                <Text style={styles.modalTitle}>Department Analytics</Text>
 
-            {/* Header */}
-            <View style={styles.analyticsHeaderRow}>
-              <View style={styles.analyticsHeaderLeft}>
-                <View style={styles.analyticsHeaderIconBox}>
-                  <Ionicons name="stats-chart" size={20} color="#0284C7" />
-                </View>
-                <View>
-                  <Text style={styles.analyticsHeaderTitle}>
-                    Department Analytics
-                  </Text>
-                  <Text style={styles.analyticsHeaderSubtitle}>
-                    {selectedDepartment?.departmentName || "Department"}
-                  </Text>
-                </View>
+                <Text style={styles.modalSubtitle}>
+                  {selectedDepartment?.departmentName || "Department"}
+                </Text>
               </View>
 
-              <View style={styles.analyticsHeaderRight}>
-                <View style={styles.analyticsHeartBadge}>
-                  <Ionicons name="pulse" size={22} color="#38BDF8" />
-                </View>
-                <TouchableOpacity
-                  onPress={closeAnalyticsModal}
-                  style={styles.analyticsCloseBtn}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                >
-                  <Ionicons name="close" size={22} color="#64748B" />
-                </TouchableOpacity>
-              </View>
+              <TouchableOpacity onPress={closeAnalyticsModal}>
+                <Ionicons name="close" size={24} color="#64748B" />
+              </TouchableOpacity>
             </View>
 
             {analyticsLoading ? (
               <View style={styles.center}>
-                <ActivityIndicator
-                  size="large"
-                  color={AdminTheme.primary}
-                />
+                <ActivityIndicator size="large" color={AdminTheme.primary} />
               </View>
             ) : departmentAnalytics ? (
-              <View style={styles.analyticsCardsGrid}>
-
+              <View style={styles.analyticsGrid}>
                 {/* Total Doctors */}
-                <TouchableOpacity
-                  style={[styles.pastelCard, styles.pastelCardMint]}
-                  activeOpacity={0.8}
-                  onPress={() => {
-                    closeAnalyticsModal();
-                    if (selectedDepartment) openDoctors(selectedDepartment);
-                  }}
-                >
-                  <View style={styles.pastelCardTopRow}>
-                    <View style={[styles.pastelIconBadge, { backgroundColor: "#CCFBF1" }]}>
-                      <Ionicons name="people" size={20} color="#059669" />
-                    </View>
-                    <View style={[styles.pastelArrowBtn, { backgroundColor: "#D1FAE5" }]}>
-                      <Ionicons name="arrow-forward" size={14} color="#059669" />
-                    </View>
-                  </View>
 
-                  <Text style={styles.pastelCardValue}>
-                    {departmentAnalytics.totalDoctors ?? 0}
+                <View style={styles.analyticsCard}>
+                  <Ionicons
+                    name="people-outline"
+                    size={28}
+                    color={AdminTheme.primary}
+                  />
+
+                  <Text style={styles.analyticsValue}>
+                    {departmentAnalytics.totalDoctors}
                   </Text>
 
-                  <Text style={styles.pastelCardLabel}>
-                    Total Doctors
-                  </Text>
-
-                  <View style={[styles.pastelAccentBar, { backgroundColor: "#10B981" }]} />
-                </TouchableOpacity>
+                  <Text style={styles.analyticsLabel}>Total Doctors</Text>
+                </View>
 
                 {/* Active Doctors */}
-                <TouchableOpacity
-                  style={[styles.pastelCard, styles.pastelCardBlue]}
-                  activeOpacity={0.8}
-                  onPress={() => {
-                    closeAnalyticsModal();
-                    if (selectedDepartment) openDoctors(selectedDepartment);
-                  }}
-                >
-                  <View style={styles.pastelCardTopRow}>
-                    <View style={[styles.pastelIconBadge, { backgroundColor: "#DBEAFE" }]}>
-                      <Ionicons name="shield-checkmark" size={20} color="#2563EB" />
-                    </View>
-                    <View style={[styles.pastelArrowBtn, { backgroundColor: "#DBEAFE" }]}>
-                      <Ionicons name="arrow-forward" size={14} color="#2563EB" />
-                    </View>
-                  </View>
 
-                  <Text style={styles.pastelCardValue}>
-                    {departmentAnalytics.activeDoctors ?? 0}
+                <View style={styles.analyticsCard}>
+                  <Ionicons
+                    name="checkmark-circle-outline"
+                    size={28}
+                    color={AdminTheme.success}
+                  />
+
+                  <Text style={styles.analyticsValue}>
+                    {departmentAnalytics.activeDoctors}
                   </Text>
 
-                  <Text style={styles.pastelCardLabel}>
-                    Active Doctors
-                  </Text>
-
-                  <View style={[styles.pastelAccentBar, { backgroundColor: "#3B82F6" }]} />
-                </TouchableOpacity>
+                  <Text style={styles.analyticsLabel}>Active Doctors</Text>
+                </View>
 
                 {/* Inactive Doctors */}
-                <TouchableOpacity
-                  style={[styles.pastelCard, styles.pastelCardAmber]}
-                  activeOpacity={0.8}
-                >
-                  <View style={styles.pastelCardTopRow}>
-                    <View style={[styles.pastelIconBadge, { backgroundColor: "#FEF3C7" }]}>
-                      <Ionicons name="pause" size={18} color="#D97706" />
-                    </View>
-                    <View style={[styles.pastelArrowBtn, { backgroundColor: "#FEF3C7" }]}>
-                      <Ionicons name="arrow-forward" size={14} color="#D97706" />
-                    </View>
-                  </View>
 
-                  <Text style={styles.pastelCardValue}>
-                    {departmentAnalytics.inactiveDoctors ?? 0}
+                <View style={styles.analyticsCard}>
+                  <Ionicons
+                    name="pause-circle-outline"
+                    size={28}
+                    color={AdminTheme.warning}
+                  />
+
+                  <Text style={styles.analyticsValue}>
+                    {departmentAnalytics.inactiveDoctors}
                   </Text>
 
-                  <Text style={styles.pastelCardLabel}>
-                    Inactive Doctors
-                  </Text>
-
-                  <View style={[styles.pastelAccentBar, { backgroundColor: "#F59E0B" }]} />
-                </TouchableOpacity>
+                  <Text style={styles.analyticsLabel}>Inactive Doctors</Text>
+                </View>
 
                 {/* Suspended Doctors */}
-                <TouchableOpacity
-                  style={[styles.pastelCard, styles.pastelCardRose]}
-                  activeOpacity={0.8}
-                >
-                  <View style={styles.pastelCardTopRow}>
-                    <View style={[styles.pastelIconBadge, { backgroundColor: "#FFE4E6" }]}>
-                      <Ionicons name="alert-circle" size={20} color="#E11D48" />
-                    </View>
-                    <View style={[styles.pastelArrowBtn, { backgroundColor: "#FFE4E6" }]}>
-                      <Ionicons name="arrow-forward" size={14} color="#E11D48" />
-                    </View>
-                  </View>
 
-                  <Text style={styles.pastelCardValue}>
-                    {departmentAnalytics.suspendedDoctors ?? 0}
+                <View style={styles.analyticsCard}>
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={28}
+                    color={AdminTheme.danger}
+                  />
+
+                  <Text style={styles.analyticsValue}>
+                    {departmentAnalytics.suspendedDoctors}
                   </Text>
 
-                  <Text style={styles.pastelCardLabel}>
-                    Suspended Doctors
-                  </Text>
-
-                  <View style={[styles.pastelAccentBar, { backgroundColor: "#F43F5E" }]} />
-                </TouchableOpacity>
-
+                  <Text style={styles.analyticsLabel}>Suspended Doctors</Text>
+                </View>
               </View>
             ) : (
               <View style={styles.emptyState}>
@@ -1119,12 +1170,10 @@ export default function DepartmentsTab({ selectedHospitalId }: DepartmentsTabPro
                 </Text>
               </View>
             )}
-
           </View>
         </View>
       </Modal>
-
-    </ScrollView>
+    </View>
   );
 }
 
@@ -1134,8 +1183,7 @@ export default function DepartmentsTab({ selectedHospitalId }: DepartmentsTabPro
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
-    paddingHorizontal: 16,
+    paddingBottom: 20,
   },
 
   center: {
@@ -1187,117 +1235,41 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
 
-  verticalCard: { backgroundColor: AdminTheme.surface, width: "100%", padding: 16, borderRadius: AdminTheme.borderRadius.xl, ...AdminTheme.shadows.medium, marginBottom: 16 },
-  verticalCardContent: { flex: 1 },
-  tableRowTitle: { fontSize: 16, fontWeight: "bold", color: AdminTheme.textPrimary, marginBottom: 4 },
-  tableRowSubtitle: { fontSize: 13, color: AdminTheme.textSecondary },
-  verticalCardActions: { flexDirection: "row", alignItems: "center", justifyContent: "flex-start", gap: 16, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: AdminTheme.border },
-  cardActionBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 4, backgroundColor: AdminTheme.surfaceAlt, paddingHorizontal: 12, borderRadius: 8 },
-
-  // ── Rich Department Card ────────────────────────────────────
-  richCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 20,
-    overflow: "hidden",
-    shadowColor: "#94A3B8",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.18,
-    shadowRadius: 12,
-    elevation: 5,
-    marginBottom: 4,
-  },
-  richCardBody: {
-    flexDirection: "row",
-    alignItems: "flex-start",
+  verticalCard: {
+    backgroundColor: AdminTheme.surface,
+    width: "100%",
     padding: 16,
-    gap: 14,
-    overflow: "hidden",
+    borderRadius: AdminTheme.borderRadius.xl,
+    ...AdminTheme.shadows.medium,
+    marginBottom: 16,
   },
-  deptIconBox: {
-    width: 68,
-    height: 68,
-    borderRadius: 18,
-    justifyContent: "center",
-    alignItems: "center",
-    flexShrink: 0,
-  },
-  richCardContent: {
-    flex: 1,
-    gap: 4,
-  },
-  statusPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    alignSelf: "flex-start",
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 20,
-    gap: 5,
+  verticalCardContent: { flex: 1 },
+  tableRowTitle: {
+    fontSize: 16,
+    fontWeight: "bold",
+    color: AdminTheme.textPrimary,
     marginBottom: 4,
   },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  statusPillText: {
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 0.8,
-  },
-  richCardTitle: {
-    fontSize: 20,
-    fontWeight: "800",
-    color: "#dee1e8ff",
-    letterSpacing: -0.3,
-    marginBottom: 2,
-  },
-  richCardMetaRow: {
+  tableRowSubtitle: { fontSize: 13, color: AdminTheme.textSecondary },
+  verticalCardActions: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-  },
-  richCardMetaText: {
-    fontSize: 12,
-    color: "#64748B",
-    flex: 1,
-  },
-  richCardDesc: {
-    fontSize: 12,
-    color: "#64748B",
-    fontStyle: "italic",
-    marginTop: 4,
-    lineHeight: 17,
-  },
-  richCardWatermark: {
-    position: "absolute",
-    right: 10,
-    top: 10,
-    pointerEvents: "none" as any,
-  },
-  richCardDivider: {
-    height: 1,
-    backgroundColor: "#F1F5F9",
-    marginHorizontal: 16,
-  },
-  richCardActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    padding: 12,
     flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "flex-start",
+    gap: 8,
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: AdminTheme.border,
   },
-  richActionBtn: {
+  cardActionBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-  },
-  richActionText: {
-    fontSize: 13,
-    fontWeight: "700",
+    paddingVertical: 6,
+    backgroundColor: AdminTheme.surfaceAlt,
+    paddingHorizontal: 10,
+    borderRadius: 8,
   },
 
   hospitalStatusBadge: {
@@ -1333,24 +1305,70 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
 
-  pickerContainer: {
-    backgroundColor: "#F1F5F9",
-    borderRadius: 12,
-    overflow: "hidden",
-    marginBottom: 15,
-    borderWidth: 1,
-    borderColor: AdminTheme.border,
-    minHeight: 48,
-    justifyContent: "center",
-    width: "100%",
+  dropdownWrapper: {
+    marginBottom: 14,
   },
 
-  picker: {
-    minHeight: 48,
+  dropdownTrigger: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#F8FAFC",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: AdminTheme.border,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 8,
+  },
+
+  dropdownTriggerText: {
+    flex: 1,
+    fontSize: 14,
     color: AdminTheme.textPrimary,
-    borderWidth: 0,
-    width: "100%",
-    outlineStyle: "none" as any,
+    fontWeight: "500",
+  },
+
+  dropdownList: {
+    marginTop: 6,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: AdminTheme.border,
+    overflow: "hidden",
+  },
+
+  dropdownItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F1F5F9",
+    gap: 8,
+  },
+
+  dropdownItemSelected: {
+    backgroundColor: AdminTheme.primaryBg,
+  },
+
+  dropdownItemText: {
+    flex: 1,
+    fontSize: 14,
+    color: AdminTheme.textPrimary,
+  },
+
+  dropdownItemTextSelected: {
+    color: AdminTheme.primary,
+    fontWeight: "600",
+  },
+
+  dropdownEmptyText: {
+    padding: 12,
+    fontSize: 13,
+    color: AdminTheme.textSecondary,
+    textAlign: "center",
   },
 
   modalOverlay: {
@@ -1358,24 +1376,29 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(15,23,42,0.5)",
     justifyContent: "center",
     alignItems: "center",
-    padding: 20,
+    padding: 16,
   },
 
   modalContainer: {
     backgroundColor: AdminTheme.surface,
     width: "100%",
-    maxWidth: 460,
+    maxWidth: 480,
+    maxHeight: "88%",
     borderRadius: AdminTheme.borderRadius.xl,
     padding: 20,
     overflow: "hidden",
     ...AdminTheme.shadows.medium,
   },
 
+  modalBodyScroll: {
+    flexShrink: 1,
+  },
+
   modalHeaderRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 15,
+    marginBottom: 12,
   },
 
   modalTitle: {
@@ -1392,14 +1415,25 @@ const styles = StyleSheet.create({
 
   modalActionRow: {
     flexDirection: "row",
-    justifyContent: "flex-end",
+    justifyContent: "space-between",
     alignItems: "center",
     gap: 12,
-    marginTop: 20,
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: AdminTheme.border,
   },
 
   modalCancelBtn: {
-    padding: 12,
+    flex: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    backgroundColor: AdminTheme.surfaceAlt,
+    borderWidth: 1,
+    borderColor: AdminTheme.border,
+    alignItems: "center",
+    justifyContent: "center",
   },
 
   modalCancelText: {
@@ -1478,156 +1512,5 @@ const styles = StyleSheet.create({
     color: AdminTheme.textSecondary,
     marginTop: 4,
     textAlign: "center",
-  },
-
-  // ── Analytics Modal Card ──────────────────────────────────
-  analyticsModalCard: {
-    backgroundColor: "#FFFFFF",
-    width: "100%",
-    maxWidth: 420,
-    borderRadius: 24,
-    padding: 24,
-    shadowColor: "#dcdfe6ff",
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.15,
-    shadowRadius: 24,
-    elevation: 10,
-  },
-
-  analyticsHeaderRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 20,
-  },
-
-  analyticsHeaderLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-
-  analyticsHeaderIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: "#E0F2FE",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-
-  analyticsHeaderTitle: {
-    fontSize: 18,
-    fontWeight: "800",
-    color: "#0F172A",
-    letterSpacing: -0.3,
-  },
-
-  analyticsHeaderSubtitle: {
-    fontSize: 12,
-    color: "#0284C7",
-    fontWeight: "600",
-    marginTop: 2,
-  },
-
-  analyticsHeaderRight: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-
-  analyticsHeartBadge: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "#E0F2FE",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-
-  analyticsCloseBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "#F1F5F9",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-
-  analyticsCardsGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 12,
-  },
-
-  // ── Pastel Stat Cards ─────────────────────────────────────
-  pastelCard: {
-    width: "47%",
-    borderRadius: 18,
-    padding: 16,
-    minHeight: 140,
-    justifyContent: "space-between",
-    overflow: "hidden",
-  },
-
-  pastelCardMint: {
-    backgroundColor: "#F0FDF9",
-  },
-
-  pastelCardBlue: {
-    backgroundColor: "#EFF6FF",
-  },
-
-  pastelCardAmber: {
-    backgroundColor: "#FFFBEB",
-  },
-
-  pastelCardRose: {
-    backgroundColor: "#FFF1F2",
-  },
-
-  pastelCardTopRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 12,
-  },
-
-  pastelIconBadge: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-
-  pastelArrowBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-
-  pastelCardValue: {
-    fontSize: 32,
-    fontWeight: "900",
-    color: "#0F172A",
-    letterSpacing: -1,
-    marginBottom: 4,
-  },
-
-  pastelCardLabel: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#475569",
-    letterSpacing: 0.2,
-    marginBottom: 10,
-  },
-
-  pastelAccentBar: {
-    height: 3,
-    borderRadius: 2,
-    width: 36,
   },
 });

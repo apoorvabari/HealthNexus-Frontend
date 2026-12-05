@@ -53,12 +53,3 @@ export const createMedicalRecord = async (
   );
   return response.data;
 };
-
-export const getDoctorMedicalRecords = async (
-  doctorId: string,
-): Promise<MedicalRecordResponse[]> => {
-  const response = await api.get<MedicalRecordResponse[]>(
-    `/api/medical-records/doctor/${doctorId}`,
-  );
-  return response.data;
-};

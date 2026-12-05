@@ -17,7 +17,7 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import Toast from "react-native-toast-message";
-import * as FileSystem from "expo-file-system/legacy";
+import * as FileSystem from "expo-file-system";
 import * as Sharing from "expo-sharing";
 
 import { getMyPatientProfile } from "../../src/services/PatientService";
@@ -26,7 +26,8 @@ import {
   getMedicalHistoryPdf,
   MedicalHistoryResponse,
 } from "../../src/services/MedicalHistoryService";
-import LoadingIndicator from "../../src/components/ui/LoadingIndicator";
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
 
 const formatDate = (dateStr?: string): string => {
   if (!dateStr) return "—";
@@ -52,31 +53,7 @@ const formatDateTime = (dateStr?: string): string => {
   });
 };
 
-const InfoRow = ({
-  icon,
-  label,
-  value,
-  multiline = false,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  value?: string | number | null;
-  multiline?: boolean;
-}) => (
-  <View style={styles.infoRow}>
-    <View style={styles.infoIcon}>
-      <Ionicons name={icon} size={16} color="#6C63FF" />
-    </View>
-    <View style={styles.infoContent}>
-      <Text style={styles.infoLabel}>{label}</Text>
-      <Text
-        style={[styles.infoValue, multiline && styles.infoValueMultiline]}
-      >
-        {value || "—"}
-      </Text>
-    </View>
-  </View>
-);
+// ─── Detail Modal ─────────────────────────────────────────────────────────────
 
 interface DetailModalProps {
   record: MedicalHistoryResponse | null;
@@ -93,6 +70,32 @@ const DetailModal: React.FC<DetailModalProps> = ({
 }) => {
   if (!record) return null;
 
+  const InfoRow = ({
+    icon,
+    label,
+    value,
+    multiline = false,
+  }: {
+    icon: string;
+    label: string;
+    value?: string;
+    multiline?: boolean;
+  }) => (
+    <View style={styles.infoRow}>
+      <View style={styles.infoIcon}>
+        <Ionicons name={icon as any} size={16} color="#0F766E" />
+      </View>
+      <View style={styles.infoContent}>
+        <Text style={styles.infoLabel}>{label}</Text>
+        <Text
+          style={[styles.infoValue, multiline && styles.infoValueMultiline]}
+        >
+          {value || "—"}
+        </Text>
+      </View>
+    </View>
+  );
+
   return (
     <Modal
       visible={visible}
@@ -102,9 +105,9 @@ const DetailModal: React.FC<DetailModalProps> = ({
     >
       <View style={styles.modalOverlay}>
         <View style={styles.modalSheet}>
-          {}
+          {/* Header */}
           <LinearGradient
-            colors={["#6C63FF", "#8B5CF6"]}
+            colors={["#0F766E", "#0D9488"]}
             style={styles.modalHeader}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
@@ -124,7 +127,7 @@ const DetailModal: React.FC<DetailModalProps> = ({
                 style={styles.modalCloseBtn}
                 accessibilityLabel="Close Visit Detail"
               >
-                <Ionicons name="close" size={22} color="#fff" />
+                <Ionicons name="close" size={22} color="#0F172A" />
               </TouchableOpacity>
             </View>
           </LinearGradient>
@@ -134,7 +137,7 @@ const DetailModal: React.FC<DetailModalProps> = ({
             contentContainerStyle={{ paddingBottom: 32 }}
             showsVerticalScrollIndicator={false}
           >
-            {}
+            {/* Physician Section */}
             <Text style={styles.sectionLabel}>PHYSICIAN</Text>
             <View style={styles.infoCard}>
               <InfoRow
@@ -154,7 +157,7 @@ const DetailModal: React.FC<DetailModalProps> = ({
               />
             </View>
 
-            {}
+            {/* Consultation Section */}
             <Text style={styles.sectionLabel}>CONSULTATION</Text>
             <View style={styles.infoCard}>
               <InfoRow
@@ -175,7 +178,7 @@ const DetailModal: React.FC<DetailModalProps> = ({
               />
             </View>
 
-            {}
+            {/* Medical Record Section */}
             <Text style={styles.sectionLabel}>MEDICAL RECORD</Text>
             <View style={styles.infoCard}>
               <InfoRow
@@ -197,7 +200,7 @@ const DetailModal: React.FC<DetailModalProps> = ({
               />
             </View>
 
-            {}
+            {/* Prescription Section */}
             <Text style={styles.sectionLabel}>PRESCRIPTION</Text>
             <View style={styles.infoCard}>
               {record.prescriptions && record.prescriptions.length > 0 ? (
@@ -223,7 +226,7 @@ const DetailModal: React.FC<DetailModalProps> = ({
                         style={{
                           paddingVertical: 10,
                           borderTopWidth: 1,
-                          borderTopColor: "#2D2550",
+                          borderTopColor: "#E2E8F0",
                           marginTop: 8,
                         }}
                       >
@@ -274,7 +277,7 @@ const DetailModal: React.FC<DetailModalProps> = ({
                 flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "center",
-                backgroundColor: "#6C63FF",
+                backgroundColor: "#0F766E",
                 paddingVertical: 12,
                 borderRadius: 10,
                 marginTop: 16,
@@ -295,6 +298,8 @@ const DetailModal: React.FC<DetailModalProps> = ({
   );
 };
 
+// ─── Record Card ──────────────────────────────────────────────────────────────
+
 interface RecordCardProps {
   record: MedicalHistoryResponse;
   onPress: () => void;
@@ -309,10 +314,10 @@ const RecordCard: React.FC<RecordCardProps> = ({ record, onPress }) => (
   >
     <View style={styles.cardLeft}>
       <LinearGradient
-        colors={["#6C63FF22", "#8B5CF622"]}
+        colors={["#0F766E22", "#0D948822"]}
         style={styles.cardIcon}
       >
-        <Ionicons name="medical-outline" size={22} color="#6C63FF" />
+        <Ionicons name="medical-outline" size={22} color="#0F766E" />
       </LinearGradient>
     </View>
 
@@ -329,7 +334,7 @@ const RecordCard: React.FC<RecordCardProps> = ({ record, onPress }) => (
       </View>
 
       <Text style={styles.cardDoctor} numberOfLines={1}>
-        <Ionicons name="person-outline" size={12} color="#9CA3AF" />{" "}
+        <Ionicons name="person-outline" size={12} color="#64748B" />{" "}
         {record.doctorName || "Doctor"}
         {record.doctorSpecialization
           ? ` · ${record.doctorSpecialization}`
@@ -349,12 +354,14 @@ const RecordCard: React.FC<RecordCardProps> = ({ record, onPress }) => (
         </Text>
         <Text style={styles.cardViewMore}>
           View Visit{" "}
-          <Ionicons name="chevron-forward" size={12} color="#6C63FF" />
+          <Ionicons name="chevron-forward" size={12} color="#0F766E" />
         </Text>
       </View>
     </View>
   </TouchableOpacity>
 );
+
+// ─── Main Screen ──────────────────────────────────────────────────────────────
 
 export default function MedicalRecordsScreen() {
   const router = useRouter();
@@ -446,19 +453,7 @@ export default function MedicalRecordsScreen() {
   };
 
   useEffect(() => {
-    let active = true;
-
-    const run = async () => {
-      if (active) {
-        await loadRecords();
-      }
-    };
-
-    void run();
-
-    return () => {
-      active = false;
-    };
+    loadRecords();
   }, [loadRecords]);
 
   const handleCardPress = (record: MedicalHistoryResponse) => {
@@ -466,34 +461,25 @@ export default function MedicalRecordsScreen() {
     setModalVisible(true);
   };
 
-  if (loading) {
-    return (
-      <LoadingIndicator
-        message="Loading Medical History..."
-        color="#8B5CF6"
-        fullScreen={true}
-        variant="all"
-      />
-    );
-  }
+  // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="light-content" backgroundColor="#0F0A1E" />
+      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
 
-      {}
+      {/* Header */}
       <LinearGradient
-        colors={["#0F0A1E", "#1A1040"]}
+        colors={["#FFFFFF", "#F8FAFC"]}
         style={styles.header}
         start={{ x: 0, y: 0 }}
         end={{ x: 0, y: 1 }}
       >
         <TouchableOpacity
-          onPress={() => router.back()}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace("/patient/home"))}
           style={styles.backBtn}
           accessibilityLabel="Go back"
         >
-          <Ionicons name="arrow-back" size={22} color="#fff" />
+          <Ionicons name="arrow-back" size={22} color="#0F172A" />
         </TouchableOpacity>
         <View style={styles.headerCenter}>
           <Text style={styles.headerTitle}>Medical History</Text>
@@ -508,9 +494,9 @@ export default function MedicalRecordsScreen() {
           accessibilityLabel="Download Medical History PDF"
         >
           {downloadingPdf ? (
-            <ActivityIndicator size="small" color="#A78BFA" />
+            <ActivityIndicator size="small" color="#0F766E" />
           ) : (
-            <Ionicons name="document-text-outline" size={20} color="#A78BFA" />
+            <Ionicons name="document-text-outline" size={20} color="#0F766E" />
           )}
         </TouchableOpacity>
         <TouchableOpacity
@@ -518,14 +504,20 @@ export default function MedicalRecordsScreen() {
           style={styles.refreshHeaderBtn}
           accessibilityLabel="Refresh history"
         >
-          <Ionicons name="refresh-outline" size={20} color="#A78BFA" />
+          <Ionicons name="refresh-outline" size={20} color="#0F766E" />
         </TouchableOpacity>
       </LinearGradient>
 
-      {records.length === 0 ? (
+      {/* Body */}
+      {loading ? (
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color="#0F766E" />
+          <Text style={styles.loadingText}>Loading your history…</Text>
+        </View>
+      ) : records.length === 0 ? (
         <View style={styles.center}>
           <View style={styles.emptyIcon}>
-            <Ionicons name="medical-outline" size={52} color="#4B5563" />
+            <Ionicons name="medical-outline" size={52} color="#94A3B8" />
           </View>
           <Text style={styles.emptyTitle}>No Medical History</Text>
           <Text style={styles.emptySubtitle}>
@@ -536,7 +528,7 @@ export default function MedicalRecordsScreen() {
             onPress={() => loadRecords()}
             accessibilityLabel="Retry loading history"
           >
-            <Ionicons name="refresh" size={16} color="#6C63FF" />
+            <Ionicons name="refresh" size={16} color="#0F766E" />
             <Text style={styles.refreshBtnText}>Refresh</Text>
           </TouchableOpacity>
         </View>
@@ -548,8 +540,8 @@ export default function MedicalRecordsScreen() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => loadRecords(true)}
-              tintColor="#6C63FF"
-              colors={["#6C63FF"]}
+              tintColor="#0F766E"
+              colors={["#0F766E"]}
             />
           }
           data={records}
@@ -560,7 +552,7 @@ export default function MedicalRecordsScreen() {
         />
       )}
 
-      {}
+      {/* Detail Modal */}
       <DetailModal
         record={selectedRecord}
         visible={modalVisible}
@@ -573,12 +565,15 @@ export default function MedicalRecordsScreen() {
   );
 }
 
+// ─── Styles ───────────────────────────────────────────────────────────────────
+
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: "#0F0A1E",
+    backgroundColor: "#FFFFFF",
   },
 
+  // Header
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -601,12 +596,12 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#fff",
+    color: "#0F172A",
     letterSpacing: 0.3,
   },
   headerSub: {
     fontSize: 12,
-    color: "#A78BFA",
+    color: "#0F766E",
     marginTop: 1,
   },
   refreshHeaderBtn: {
@@ -618,6 +613,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
 
+  // Center states
   center: {
     flex: 1,
     alignItems: "center",
@@ -626,7 +622,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   loadingText: {
-    color: "#9CA3AF",
+    color: "#64748B",
     fontSize: 14,
     marginTop: 8,
   },
@@ -642,11 +638,11 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#E5E7EB",
+    color: "#1E293B",
   },
   emptySubtitle: {
     fontSize: 13,
-    color: "#6B7280",
+    color: "#64748B",
     textAlign: "center",
     lineHeight: 20,
   },
@@ -660,29 +656,31 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     backgroundColor: "rgba(108,99,255,0.12)",
     borderWidth: 1,
-    borderColor: "#6C63FF44",
+    borderColor: "#0F766E44",
   },
   refreshBtnText: {
-    color: "#6C63FF",
+    color: "#0F766E",
     fontSize: 14,
     fontWeight: "600",
   },
 
+  // List
   listContainer: {
     padding: 16,
     paddingBottom: 32,
     gap: 12,
   },
 
+  // Card
   card: {
     flexDirection: "row",
-    backgroundColor: "#1C1535",
+    backgroundColor: "#FFFFFF",
     borderRadius: 16,
     padding: 16,
     gap: 12,
     borderWidth: 1,
-    borderColor: "#2D2550",
-    shadowColor: "#6C63FF",
+    borderColor: "#E2E8F0",
+    shadowColor: "#0F766E",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
     shadowRadius: 8,
@@ -698,7 +696,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "#6C63FF33",
+    borderColor: "#0F766E33",
   },
   cardBody: {
     flex: 1,
@@ -714,7 +712,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
     fontWeight: "700",
-    color: "#F3F4F6",
+    color: "#0F172A",
   },
   dateBadge: {
     backgroundColor: "rgba(108,99,255,0.18)",
@@ -722,20 +720,20 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#6C63FF33",
+    borderColor: "#0F766E33",
   },
   dateBadgeText: {
     fontSize: 11,
-    color: "#A78BFA",
+    color: "#0F766E",
     fontWeight: "600",
   },
   cardDoctor: {
     fontSize: 12,
-    color: "#9CA3AF",
+    color: "#64748B",
   },
   cardNotes: {
     fontSize: 12,
-    color: "#6B7280",
+    color: "#64748B",
     lineHeight: 17,
     marginTop: 2,
   },
@@ -747,22 +745,23 @@ const styles = StyleSheet.create({
   },
   cardApptNum: {
     fontSize: 11,
-    color: "#4B5563",
+    color: "#94A3B8",
     fontStyle: "italic",
   },
   cardViewMore: {
     fontSize: 12,
-    color: "#6C63FF",
+    color: "#0F766E",
     fontWeight: "600",
   },
 
+  // Modal
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.6)",
     justifyContent: "flex-end",
   },
   modalSheet: {
-    backgroundColor: "#12102B",
+    backgroundColor: "#FFFFFF",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: "88%",
@@ -788,11 +787,11 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 17,
     fontWeight: "700",
-    color: "#fff",
+    color: "#0F172A",
   },
   modalSubtitle: {
     fontSize: 12,
-    color: "rgba(255,255,255,0.7)",
+    color: "#64748B",
     marginTop: 1,
   },
   modalCloseBtn: {
@@ -810,16 +809,16 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 10,
     fontWeight: "700",
-    color: "#6B7280",
+    color: "#64748B",
     letterSpacing: 1.2,
     marginBottom: 8,
     marginTop: 16,
   },
   infoCard: {
-    backgroundColor: "#1C1535",
+    backgroundColor: "#FFFFFF",
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#2D2550",
+    borderColor: "#E2E8F0",
     overflow: "hidden",
   },
   infoRow: {
@@ -829,7 +828,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#2D2550",
+    borderBottomColor: "#E2E8F0",
   },
   infoIcon: {
     width: 28,
@@ -846,13 +845,13 @@ const styles = StyleSheet.create({
   },
   infoLabel: {
     fontSize: 11,
-    color: "#6B7280",
+    color: "#64748B",
     fontWeight: "600",
     letterSpacing: 0.3,
   },
   infoValue: {
     fontSize: 14,
-    color: "#E5E7EB",
+    color: "#1E293B",
     fontWeight: "500",
   },
   infoValueMultiline: {

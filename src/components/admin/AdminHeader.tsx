@@ -1,407 +1,333 @@
+import React from "react";
+import {
+  Image,
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+} from "react-native";
+import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
-import { useEffect, useState } from "react";
-import { Animated, Image, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { AdminTheme } from "../../constants/adminTheme";
-import type { HospitalResponse } from "../../services/HospitalService";
-import CustomSelect from "../inputs/CustomSelect";
-import { NotificationBell } from "../ui/NotificationBell";
 
-
-export type TabType = "OVERVIEW" | "DOCTORS" | "HOSPITALS" | "DEPARTMENTS" | "USERS" | "SETTINGS";
+export type TabType =
+  "OVERVIEW" | "DOCTORS" | "HOSPITALS" | "DEPARTMENTS" | "USERS" | "SETTINGS";
 
 interface AdminHeaderProps {
   sessionUser: any;
   activeTab: TabType;
   onTabChange: (tab: TabType) => void;
-  hospitals?: HospitalResponse[];
-  selectedHospitalId?: string;
-  onHospitalChange?: (hospitalId: string) => void | Promise<void>;
-  onLogout?: () => void;
+  onRefresh?: () => void;
+  hospitals?: { id: string; hospitalName: string }[];
+  activeHospitalId?: string;
+  onSelectHospital?: (hospitalId: string) => void;
 }
 
 export default function AdminHeader({
   sessionUser,
   activeTab,
   onTabChange,
-  hospitals,
-  selectedHospitalId,
-  onHospitalChange,
-  onLogout,
+  onRefresh,
+  hospitals = [],
+  activeHospitalId,
+  onSelectHospital,
 }: AdminHeaderProps) {
-  const [slideAnim] = useState(() => new Animated.Value(30));
-  const [fadeAnim] = useState(() => new Animated.Value(0));
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(slideAnim, {
-        toValue: 0,
-        duration: 600,
-        useNativeDriver: Platform.OS !== "web",
-      }),
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: 600,
-        useNativeDriver: Platform.OS !== "web",
-      }),
-    ]).start();
-  }, [slideAnim, fadeAnim]);
+  const router = useRouter();
+  const displayName =
+    sessionUser?.accountName ||
+    [sessionUser?.firstName, sessionUser?.lastName].filter(Boolean).join(" ") ||
+    "Admin";
 
   const formatLastLogin = (dateStr?: string) => {
     if (!dateStr) return "Unknown";
     const d = new Date(dateStr);
     if (isNaN(d.getTime())) return "Unknown";
-    return d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    return d.toLocaleString("en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
   };
 
-
+  const tabs: { key: TabType; label: string; icon: any; badge?: number }[] = [
+    { key: "OVERVIEW", label: "Analytics", icon: "pie-chart" },
+    { key: "DOCTORS", label: "Verify Doctors", icon: "medkit" },
+    { key: "HOSPITALS", label: "Verify Hospitals", icon: "business" },
+    { key: "DEPARTMENTS", label: "Departments", icon: "git-network" },
+    { key: "USERS", label: "Users", icon: "people" },
+    { key: "SETTINGS", label: "Settings", icon: "settings" },
+  ];
 
   return (
-    <Animated.View style={[styles.headerContainer, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
-
-      {/* Top Bar */}
-      <View style={styles.topBar}>
-        <View style={styles.logoRow}>
-          <View style={styles.logoIcon}>
-            <Ionicons name="pulse" size={20} color="#FFF" />
-          </View>
-          <View>
-            <Text style={styles.brandTitle}>
-              Health<Text style={styles.brandTitleAccent}>Nexus</Text>
-            </Text>
-            <Text style={styles.brandTagline}>Your Health. Our Priority.</Text>
-          </View>
-        </View>
-
-        <View style={styles.topRight}>
-          <NotificationBell portalRole="admin" size={24} color="#0F766E" />
+    <View style={styles.headerContainer}>
+      <View style={styles.headerTop}>
+        <View style={styles.userInfoRow}>
           <TouchableOpacity
-            style={styles.avatarBtn}
-            onPress={() => onTabChange("SETTINGS")}
+            onPress={() => router.back()}
+            style={styles.backBtn}
+          >
+            <Ionicons
+              name="arrow-back"
+              size={20}
+              color={AdminTheme.textSecondary}
+            />
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => router.push("/admin/profile" as any)}
+            style={styles.avatarContainer}
             activeOpacity={0.8}
           >
-            <View style={styles.avatarCircle}>
-              {sessionUser?.avatarUri || sessionUser?.profilePicture || sessionUser?.profileImage ? (
-                <Image source={{ uri: sessionUser.avatarUri || sessionUser.profilePicture || sessionUser.profileImage }} style={styles.avatarImage} />
-              ) : (
-                <Text style={styles.avatarText}>
-                  {sessionUser?.accountName ? sessionUser.accountName.charAt(0).toUpperCase() : "A"}
-                </Text>
-              )}
-            </View>
+            {sessionUser?.profilePicture ? (
+              <Image
+                source={{
+                  uri: `data:image/jpeg;base64,${sessionUser.profilePicture}`,
+                }}
+                style={{ width: 44, height: 44, borderRadius: 22 }}
+              />
+            ) : (
+              <Text style={styles.avatarText}>
+                {displayName.charAt(0).toUpperCase()}
+              </Text>
+            )}
           </TouchableOpacity>
-          {onLogout && (
-            <TouchableOpacity style={styles.logoutBtn} onPress={onLogout} activeOpacity={0.7}>
-              <Ionicons name="log-out-outline" size={16} color="#EF4444" />
-              <Text style={styles.logoutBtnText}>Logout</Text>
+          <TouchableOpacity
+            onPress={() => router.push("/admin/profile" as any)}
+            style={styles.greetingContainer}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.greeting} numberOfLines={1} ellipsizeMode="tail">
+              Good morning, {displayName} 👋
+            </Text>
+            <Text style={styles.subtitle} numberOfLines={1} ellipsizeMode="tail">
+              Last login: {formatLastLogin(sessionUser?.lastLogin)}
+            </Text>
+          </TouchableOpacity>
+        </View>
+        <View style={styles.actionRow}>
+          <TouchableOpacity
+            style={styles.refreshBtn}
+            onPress={() => router.push("/admin/profile" as any)}
+          >
+            <Ionicons
+              name="person-outline"
+              size={20}
+              color={AdminTheme.primaryDark}
+            />
+          </TouchableOpacity>
+          {onRefresh && (
+            <TouchableOpacity style={styles.refreshBtn} onPress={onRefresh}>
+              <Ionicons
+                name="refresh"
+                size={20}
+                color={AdminTheme.primaryDark}
+              />
             </TouchableOpacity>
           )}
+          <TouchableOpacity
+            style={styles.logoutBtn}
+            onPress={() => router.replace("/logout")}
+          >
+            <Ionicons
+              name="log-out-outline"
+              size={20}
+              color={AdminTheme.danger}
+            />
+          </TouchableOpacity>
         </View>
       </View>
-      
-      {/* Greeting & Hero Banner - Only for Dashboard (OVERVIEW) tab */}
-      {activeTab === "OVERVIEW" && (
-        <>
-          {/* Greeting */}
-          <View style={styles.greetingSection}>
-            <View style={styles.greetingRow}>
-              <Ionicons name="sunny" size={24} color="#FBBF24" style={{ marginRight: 8 }} />
-              <Text style={styles.greetingText}>Good morning, {sessionUser?.accountName || "Admin"}</Text>
-            </View>
-            <Text style={styles.lastLoginText}>Last login: {formatLastLogin(sessionUser?.lastLogin)}</Text>
-          </View>
 
-          {/* Hero Banner */}
-          <View style={styles.heroBanner}>
-            <LinearGradient
-              colors={["#E0F2FE", "#F0F9FF"]}
-              style={StyleSheet.absoluteFill}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-            />
-            <Image
-              source={require("../../assets/images/hero-illustration.jpg")}
-              style={styles.heroBgImage}
-              resizeMode="cover"
-            />
-            <View style={styles.heroContent}>
-              <Text style={styles.heroTag}>HEALTHNEXUS ADMIN</Text>
-              <Text style={styles.heroTitle}>Manage Hospitals, Users{"\n"}and System Operations</Text>
-              <Text style={styles.heroSubtitle}>Complete control over your healthcare{"\n"}infrastructure and resources.</Text>
-
-              <View style={styles.heroBadgesContainer}>
-                <View style={styles.heroBadgeItem}>
-                  <Ionicons name="shield-checkmark" size={13} color="#059669" />
-                  <Text style={styles.heroBadgeText}>Secure</Text>
-                </View>
-                <Text style={styles.heroBadgeDivider}>|</Text>
-                <View style={styles.heroBadgeItem}>
-                  <Ionicons name="clipboard-outline" size={13} color="#059669" />
-                  <Text style={styles.heroBadgeText}>Efficient</Text>
-                </View>
-                <Text style={styles.heroBadgeDivider}>|</Text>
-                <View style={styles.heroBadgeItem}>
-                  <Ionicons name="sparkles" size={13} color="#059669" />
-                  <Text style={styles.heroBadgeText}>Reliable</Text>
-                </View>
-              </View>
-            </View>
-          </View>
-        </>
-      )}
-
-    </Animated.View>
+      <View style={styles.tabScrollWrapper}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.tabContainer}
+        >
+          {tabs.map((tab) => {
+            const isActive = activeTab === tab.key;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                style={[styles.tabBtn, isActive && styles.tabBtnActive]}
+                onPress={() => onTabChange(tab.key)}
+                activeOpacity={0.7}
+              >
+                <Ionicons
+                  name={isActive ? tab.icon : `${tab.icon}-outline`}
+                  size={18}
+                  color={
+                    isActive ? AdminTheme.primary : AdminTheme.textSecondary
+                  }
+                  style={{ marginRight: 8 }}
+                />
+                <Text
+                  style={[styles.tabText, isActive && styles.tabTextActive]}
+                >
+                  {tab.label}
+                </Text>
+                {tab.badge ? (
+                  <View style={styles.badgeContainer}>
+                    <Text style={styles.badgeText}>{tab.badge}</Text>
+                  </View>
+                ) : null}
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   headerContainer: {
-    backgroundColor: "#F8FAFC",
-    paddingTop: 48,
+    backgroundColor: AdminTheme.surface,
+    ...AdminTheme.shadows.soft,
+    zIndex: 10,
   },
-  topBar: {
+  headerTop: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingHorizontal: 20,
-    marginBottom: 12,
-  },
-  hospitalSelectorContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    marginBottom: 14,
+    paddingHorizontal: 16,
+    paddingTop: 20,
+    paddingBottom: 16,
     gap: 10,
   },
-  hospitalSelectorBadge: {
+  userInfoRow: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    backgroundColor: "rgba(15, 118, 110, 0.08)",
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "rgba(15, 118, 110, 0.2)",
+    gap: 10,
   },
-  hospitalSelectorLabel: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#0F766E",
+  greetingContainer: {
+    flex: 1,
+    minWidth: 0,
   },
-  hospitalSelectInput: {
-    marginBottom: 0,
-  },
-  logoRow: {
+  actionRow: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 8,
+    flexShrink: 0,
   },
-  logoIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: "#0284C7",
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 8,
+  backBtn: {
+    padding: 8,
+    borderRadius: AdminTheme.borderRadius.pill,
+    backgroundColor: AdminTheme.surfaceAlt,
   },
-  brandTitle: {
-    fontSize: 18,
-    fontWeight: "800",
-    color: "#0F172A",
-    letterSpacing: -0.5,
-  },
-  brandTitleAccent: {
-    color: "#0F766E",
-  },
-  brandTagline: {
-    fontSize: 10,
-    color: "#64748B",
-    fontWeight: "500",
-  },
-  topRight: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  iconBtn: {
-    position: "relative",
-    padding: 4,
-  },
-  notificationDot: {
-    position: "absolute",
-    top: 4,
-    right: 6,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: "#EF4444",
-    borderWidth: 1,
-    borderColor: "#FFF",
-  },
-  avatarBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  avatarCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "rgba(15, 118, 110, 0.15)",
+  avatarContainer: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: AdminTheme.primaryLight + "33", // 20% opacity
     justifyContent: "center",
     alignItems: "center",
-    overflow: "hidden",
-    borderWidth: 1.5,
-    borderColor: "#0F766E",
-  },
-  avatarImage: {
-    width: "100%",
-    height: "100%",
-    borderRadius: 18,
-    resizeMode: "cover",
+    borderWidth: 1,
+    borderColor: AdminTheme.primaryLight + "66",
   },
   avatarText: {
-    color: "#0F766E",
+    fontSize: 16,
     fontWeight: "bold",
-    fontSize: 14,
+    color: AdminTheme.primaryDark,
+  },
+  greeting: {
+    fontSize: 17,
+    fontWeight: "800",
+    color: AdminTheme.textPrimary,
+    letterSpacing: -0.4,
+  },
+  subtitle: {
+    fontSize: 12,
+    color: AdminTheme.textMuted,
+    marginTop: 2,
+    fontWeight: "500",
   },
   logoutBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "#FEF2F2",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "#FCA5A5",
+    padding: 9,
+    backgroundColor: AdminTheme.dangerBg,
+    borderRadius: AdminTheme.borderRadius.pill,
   },
-  logoutBtnText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#EF4444",
-  },
-  greetingSection: {
-    paddingHorizontal: 20,
-    marginBottom: 20,
-  },
-  greetingRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  greetingText: {
-    fontSize: 22,
-    fontWeight: "800",
-    color: "#0F172A",
-    letterSpacing: -0.5,
-  },
-  lastLoginText: {
-    fontSize: 13,
-    color: "#64748B",
-    marginLeft: 32,
-    marginTop: 2,
-  },
-  heroBanner: {
-    marginHorizontal: 20,
-    borderRadius: 20,
-    overflow: "hidden",
-    height: 180,
-    marginBottom: 20,
-    backgroundColor: "#F0F9FF",
-    borderWidth: 1,
-    borderColor: "rgba(15, 118, 110, 0.1)",
-    ...AdminTheme.shadows.medium,
-  },
-  heroBgImage: {
-    position: "absolute",
-    right: -40,
-    top: -20,
-    width: "70%",
-    height: "140%",
-    opacity: 0.8,
-  },
-  heroContent: {
-    padding: 20,
-    flex: 1,
-    justifyContent: "center",
-  },
-  heroTag: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: "#0F766E",
-    letterSpacing: 1,
-    marginBottom: 8,
-  },
-  heroTitle: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: "#0F172A",
-    lineHeight: 22,
-    marginBottom: 8,
-  },
-  heroSubtitle: {
-    fontSize: 11,
-    color: "#475569",
-    lineHeight: 16,
-    marginBottom: 16,
-  },
-  heroBadgesContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "rgba(255, 255, 255, 0.9)",
-    borderRadius: 20,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    alignSelf: "flex-start",
-    borderWidth: 1,
-    borderColor: "rgba(5, 150, 105, 0.15)",
-    gap: 8,
-  },
-  heroBadgeItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  heroBadgeText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#059669",
-  },
-  heroBadgeDivider: {
-    fontSize: 11,
-    color: "#94A3B8",
-    marginHorizontal: 1,
+  refreshBtn: {
+    padding: 9,
+    backgroundColor: AdminTheme.primaryLight + "33",
+    borderRadius: AdminTheme.borderRadius.pill,
   },
   tabScrollWrapper: {
-    paddingBottom: 4,
+    borderTopWidth: 1,
+    borderTopColor: AdminTheme.border,
   },
   tabContainer: {
+    flexDirection: "row",
     paddingHorizontal: 20,
-    gap: 12,
+    paddingVertical: 12,
+    gap: 8,
   },
   tabBtn: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 8,
+    paddingVertical: 10,
     paddingHorizontal: 16,
-    borderRadius: 20,
+    borderRadius: AdminTheme.borderRadius.pill,
+    flexShrink: 0,
     backgroundColor: "transparent",
   },
   tabBtnActive: {
-    backgroundColor: "rgba(15, 118, 110, 0.1)",
-    borderBottomWidth: 2,
-    borderBottomColor: "#0F766E",
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
+    backgroundColor: AdminTheme.primaryBg,
   },
   tabText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "600",
-    color: "#64748B",
+    color: AdminTheme.textSecondary,
   },
   tabTextActive: {
-    color: "#0F766E",
+    color: AdminTheme.primary,
+    fontWeight: "700",
+  },
+  badgeContainer: {
+    backgroundColor: AdminTheme.danger,
+    borderRadius: 12,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    marginLeft: 8,
+  },
+  badgeText: {
+    color: "#FFF",
+    fontSize: 11,
+    fontWeight: "bold",
+  },
+  hospitalBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+    gap: 8,
+  },
+  hospitalChipRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  hospitalChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: AdminTheme.borderRadius.pill,
+    backgroundColor: AdminTheme.surfaceAlt,
+    borderWidth: 1,
+    borderColor: AdminTheme.border,
+  },
+  hospitalChipActive: {
+    backgroundColor: AdminTheme.primaryBg,
+    borderColor: AdminTheme.primary,
+  },
+  hospitalChipText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: AdminTheme.textSecondary,
+  },
+  hospitalChipTextActive: {
+    color: AdminTheme.primary,
     fontWeight: "700",
   },
 });
