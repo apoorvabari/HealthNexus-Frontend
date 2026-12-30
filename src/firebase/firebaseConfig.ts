@@ -80,7 +80,7 @@ export const getAuthInstance = () => {
       console.warn("Firebase Auth instance resolution skipped:", initErr?.message);
       _authInstance = null;
     }
-  }
+    }
 
   return _authInstance;
 };

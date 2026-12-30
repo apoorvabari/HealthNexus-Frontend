@@ -28,16 +28,22 @@ export default function VerifyEmailScreen() {
 
   const [token, setToken] = useState(queryToken || "");
   const [email, setEmail] = useState(queryEmail || "");
-  const [status, setStatus] = useState<"idle" | "verifying" | "verified" | "error">(
-    queryToken ? "verifying" : "idle",
-  );
+  const [status, setStatus] = useState<
+    | "idle"
+    | "verifying"
+    | "verified"
+    | "already_verified"
+    | "expired"
+    | "invalid"
+    | "network_error"
+  >(queryToken ? "verifying" : "idle");
   const [statusMessage, setStatusMessage] = useState("");
   const [resending, setResending] = useState(false);
 
   const handleVerify = async (tokenValue: string) => {
     const cleaned = tokenValue.trim();
     if (!cleaned) {
-      setStatus("error");
+      setStatus("invalid");
       setStatusMessage("Please enter a valid verification token.");
       return;
     }
@@ -46,22 +52,40 @@ export default function VerifyEmailScreen() {
       setStatus("verifying");
       setStatusMessage("");
       const res = await verifyEmail(cleaned);
-      setStatus("verified");
-      setStatusMessage(
-        res?.message || "Email verified successfully. You can now sign in.",
-      );
+      const msg =
+        res?.message || "You can now log in to your HealthNexus account.";
+      if (msg.toLowerCase().includes("already verified")) {
+        setStatus("already_verified");
+        setStatusMessage(msg);
+      } else {
+        setStatus("verified");
+        setStatusMessage("You can now log in to your HealthNexus account.");
+      }
       Toast.show({
         type: "success",
-        text1: "Email Verified",
-        text2: "Your account is verified. Redirecting to portal selection...",
+        text1: "Email Verified Successfully!",
+        text2: "You can now log in to your HealthNexus account.",
       });
-      setTimeout(() => router.replace("/select-portal"), 1800);
     } catch (err: any) {
+      if (!err?.response) {
+        setStatus("network_error");
+        setStatusMessage(
+          "Unable to reach the HealthNexus server. Please check your internet connection and try again.",
+        );
+        return;
+      }
       const msg =
         err?.response?.data?.message ||
         err?.message ||
         "Verification failed. The token may have expired or already been used.";
-      setStatus("error");
+      const lower = msg.toLowerCase();
+      if (lower.includes("already verified")) {
+        setStatus("already_verified");
+      } else if (lower.includes("expired")) {
+        setStatus("expired");
+      } else {
+        setStatus("invalid");
+      }
       setStatusMessage(msg);
       Toast.show({
         type: "error",
@@ -151,21 +175,71 @@ export default function VerifyEmailScreen() {
                 </View>
               )}
 
-              {status === "verified" && (
-                <View style={styles.successBanner}>
-                  <Ionicons name="checkmark-circle" size={20} color="#15803D" />
-                  <Text style={styles.successText}>{statusMessage}</Text>
+              {(status === "verified" || status === "already_verified") && (
+                <View style={{ alignItems: "center", paddingVertical: 8 }}>
+                  <View style={styles.successBanner}>
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={24}
+                      color="#15803D"
+                    />
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={[
+                          styles.successText,
+                          { fontSize: 16, fontWeight: "700", marginBottom: 4 },
+                        ]}
+                      >
+                        {status === "already_verified"
+                          ? "Email Already Verified"
+                          : "Email Verified Successfully!"}
+                      </Text>
+                      <Text style={styles.successText}>
+                        {statusMessage ||
+                          "You can now log in to your HealthNexus account."}
+                      </Text>
+                    </View>
+                  </View>
+                  <PrimaryButton
+                    title="Continue to Login"
+                    onPress={() => router.replace("/select-portal")}
+                    style={[styles.primaryBtn, { width: "100%", marginTop: 12 }]}
+                  />
                 </View>
               )}
 
-              {status === "error" && (
+              {(status === "expired" ||
+                status === "invalid" ||
+                status === "network_error") && (
                 <View style={styles.errorBanner}>
-                  <Ionicons name="alert-circle" size={20} color="#DC2626" />
-                  <Text style={styles.errorText}>{statusMessage}</Text>
+                  <Ionicons name="alert-circle" size={22} color="#DC2626" />
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={[
+                        styles.errorText,
+                        { fontWeight: "700", marginBottom: 2 },
+                      ]}
+                    >
+                      {status === "expired"
+                        ? "Verification Link Expired"
+                        : status === "network_error"
+                          ? "Connection Error"
+                          : "Invalid Verification Link"}
+                    </Text>
+                    <Text style={styles.errorText}>{statusMessage}</Text>
+                  </View>
                 </View>
               )}
 
-              {status !== "verified" && (
+              {status === "network_error" && token.trim().length > 0 && (
+                <PrimaryButton
+                  title="Try Again"
+                  onPress={() => handleVerify(token)}
+                  style={[styles.primaryBtn, { marginBottom: 12 }]}
+                />
+              )}
+
+              {status !== "verified" && status !== "already_verified" && (
                 <>
                   <CustomInput
                     label="Verification Token"

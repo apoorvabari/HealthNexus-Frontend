@@ -55,31 +55,36 @@ export default function CustomSelect({
 
     if (!isOpen && triggerRef.current) {
       triggerRef.current.measureInWindow((x, y, width, height) => {
-        const windowHeight = Dimensions.get("window").height;
-        const windowWidth = Dimensions.get("window").width;
-        const spaceBelow = windowHeight - (y + height);
-        const spaceAbove = y;
-        
-        const dropdownWidth = width > 0 ? width : 200;
-        // Ensure dropdown doesn't bleed past right edge of screen
-        const calculatedLeft = Math.min(x, windowWidth - dropdownWidth - 16);
-        const finalLeft = Math.max(16, calculatedLeft);
+        const { height: windowHeight, width: windowWidth } = Dimensions.get("window");
+        const margin = 12;
+        const spaceBelow = windowHeight - (y + height) - margin;
+        const spaceAbove = y - margin;
+
+        const dropdownWidth = Math.max(
+          120,
+          Math.min(width || 200, windowWidth - margin * 2),
+        );
+        const finalLeft = Math.min(
+          Math.max(margin, x),
+          windowWidth - dropdownWidth - margin,
+        );
 
         let top = y + height + 6;
-        let maxHeight = Math.min(240, spaceBelow - 20);
+        let maxHeight = Math.min(220, Math.max(spaceBelow, 0));
 
-        // Position above if space below is limited and space above is larger
-        if (spaceBelow < 180 && spaceAbove > spaceBelow) {
-          maxHeight = Math.min(240, spaceAbove - 20);
+        if (spaceBelow < 160 && spaceAbove > spaceBelow) {
+          maxHeight = Math.min(220, Math.max(spaceAbove, 0));
           top = y - maxHeight - 6;
         }
 
-        setDropdownLayout({
-          top,
-          left: finalLeft,
-          width: dropdownWidth,
-          maxHeight: Math.max(maxHeight, 100),
-        });
+        top = Math.min(Math.max(margin, top), windowHeight - margin - 80);
+        maxHeight = Math.min(maxHeight, windowHeight - top - margin);
+        if (maxHeight < 80) {
+          maxHeight = Math.min(160, windowHeight - margin * 2);
+          top = margin;
+        }
+
+        setDropdownLayout({ top, left: finalLeft, width: dropdownWidth, maxHeight });
         setIsOpen(true);
       });
     } else {
@@ -140,6 +145,7 @@ export default function CustomSelect({
                 left: dropdownLayout.left,
                 width: dropdownLayout.width,
                 maxHeight: dropdownLayout.maxHeight,
+                maxWidth: Dimensions.get("window").width - 24,
               },
             ]}
           >

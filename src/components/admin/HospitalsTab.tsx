@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -66,11 +66,17 @@ export default function HospitalsTab() {
 
   const [verificationRemarks, setVerificationRemarks] = useState("");
 
+  const isFirstSearchRender = useRef(true);
+
   useEffect(() => {
     fetchHospitals(searchQuery, page);
   }, [page]);
 
   useEffect(() => {
+    if (isFirstSearchRender.current) {
+      isFirstSearchRender.current = false;
+      return;
+    }
     const delayDebounceFn = setTimeout(() => {
       if (page === 0) fetchHospitals(searchQuery, 0);
       else setPage(0);
@@ -82,10 +88,10 @@ export default function HospitalsTab() {
     try {
       setLoading(true);
       setError(false);
-      const data = await getAllHospitals(search, pageNum, 10);
-      setHospitals(data.content);
-      setTotalPages(data.totalPages);
-      setTotalElements(data.totalElements);
+      const data = await getAllHospitals(search, pageNum, 4);
+      setHospitals(data?.content || []);
+      setTotalPages(data?.totalPages || 0);
+      setTotalElements(data?.totalElements || 0);
     } catch (err) {
       console.log("Error fetching hospitals", err);
       setError(true);

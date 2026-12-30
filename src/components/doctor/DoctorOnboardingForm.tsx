@@ -258,10 +258,12 @@ export default function DoctorOnboardingForm({
       />
       <CustomInput
         label="License Number *"
-        placeholder="Enter Medical License"
+        placeholder="e.g. MCI2024899"
         value={licenseNumber}
-        onChangeText={setLicenseNumber}
-        maxLength={50}
+        onChangeText={(text) =>
+          setLicenseNumber(text.replace(/[^A-Za-z0-9]/g, "").slice(0, 10))
+        }
+        maxLength={10}
         darkTheme={true}
       />
       <PrimaryButton

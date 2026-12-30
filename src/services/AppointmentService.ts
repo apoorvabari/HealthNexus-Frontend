@@ -130,3 +130,26 @@ export const getAvailableSlots = async (
   );
   return response.data;
 };
+
+export const holdSlot = async (
+  doctorId: string,
+  date: string,
+  time: string,
+  patientId?: string,
+): Promise<{ holdId: string; expiresAt: string; message: string }> => {
+  const response = await api.post("/api/appointments/slots/hold", null, {
+    params: { doctorId, date, time, ...(patientId ? { patientId } : {}) },
+  });
+  return response.data;
+};
+
+export const releaseSlotHold = async (
+  doctorId: string,
+  date: string,
+  time: string,
+  patientId?: string,
+): Promise<void> => {
+  await api.delete("/api/appointments/slots/hold", {
+    params: { doctorId, date, time, ...(patientId ? { patientId } : {}) },
+  });
+};

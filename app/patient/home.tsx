@@ -50,7 +50,7 @@ import {
 } from "../../src/services/HospitalService";
 
 import ConsentModal from "../../src/components/modals/ConsentModal";
-import { updateUser } from "../../src/services/UserService";
+import { updateMyProfile } from "../../src/services/UserService";
 
 export default function PatientHomeScreen() {
   const router = useRouter();
@@ -86,6 +86,7 @@ export default function PatientHomeScreen() {
   const [dobDate, setDobDate] = useState<Date | null>(null);
   const [showDobPicker, setShowDobPicker] = useState(false);
   const [fullName, setFullName] = useState("");
+  const [phoneNumber, setPhoneNumber] = useState("");
   const [emergencyContactName, setEmergencyContactName] = useState("");
   const [emergencyContactPhone, setEmergencyContactPhone] = useState("");
   const [relationship, setRelationship] = useState("");
@@ -163,6 +164,7 @@ export default function PatientHomeScreen() {
         setFullName(
           `${session.firstName || ""} ${session.lastName || ""}`.trim(),
         );
+        setPhoneNumber(session.phoneNumber || session.phone || "");
       }
 
       if (session?.id) {
@@ -214,18 +216,8 @@ export default function PatientHomeScreen() {
   const persistAvatar = async (base64String: string | null) => {
     if (sessionUser?.id) {
       try {
-        await updateUser(sessionUser.id, {
-          firstName: sessionUser.firstName || "None",
-          middleName: sessionUser.middleName || "None",
-          lastName: sessionUser.lastName || "User",
-          email: sessionUser.email,
-          password: "DummyPassword123!",
-          role: sessionUser.role || "PATIENT",
-          phoneNumber:
-            sessionUser.phoneNumber || sessionUser.phone || "0000000000",
-          isActive: true,
-          isDeleted: false,
-          profilePicture: base64String,
+        await updateMyProfile({
+          profilePicture: base64String ?? undefined,
         });
         Toast.show({ type: "success", text1: "Profile photo updated!" });
       } catch (err: any) {
@@ -390,6 +382,7 @@ export default function PatientHomeScreen() {
             ? `${sessionUser.firstName || ""} ${sessionUser.lastName || ""}`.trim()
             : ""),
       );
+      setPhoneNumber(sessionUser?.phoneNumber || sessionUser?.phone || "");
       setEmergencyContactName(profile.emergencyContactName || "");
       setEmergencyContactPhone(profile.emergencyContactPhone || "");
       setRelationship(profile.relationship || "");
@@ -464,20 +457,26 @@ export default function PatientHomeScreen() {
         lastName = "User";
       }
 
-      if (sessionUser?.id) {
-        await updateUser(sessionUser.id, {
-          firstName,
-          middleName,
-          lastName,
-          email: sessionUser.email,
-          password: "DummyPassword123!",
-          role: sessionUser.role || "PATIENT",
-          phoneNumber:
-            sessionUser.phoneNumber || sessionUser.phone || "0000000000",
-          isActive: true,
-          isDeleted: false,
-          profilePicture: profileImage,
+      const cleanedPhone = phoneNumber.trim();
+      if (cleanedPhone && !/^[0-9]{10}$/.test(cleanedPhone)) {
+        Toast.show({
+          type: "error",
+          text1: "Invalid Phone Number",
+          text2: "Phone number must be exactly 10 digits",
         });
+        return;
+      }
+
+      if (sessionUser?.id) {
+        await updateMyProfile({
+          firstName,
+          lastName,
+          ...(cleanedPhone ? { phoneNumber: cleanedPhone } : {}),
+          ...(profileImage !== null ? { profilePicture: profileImage } : {}),
+        });
+        setSessionUser((prev: any) =>
+          prev ? { ...prev, firstName, lastName, phoneNumber: cleanedPhone || prev.phoneNumber } : prev,
+        );
       }
 
       const payload = {
@@ -489,7 +488,7 @@ export default function PatientHomeScreen() {
         gender: gender,
         dateOfBirth: dateFormatted,
         emergencyContactName: profile?.emergencyContactName || "N/A",
-        emergencyContactPhone: profile?.emergencyContactPhone || "0000000000",
+        emergencyContactPhone: emergencyContactPhone.trim() || null,
         relationship: profile?.relationship || "N/A",
         address: profile?.address || "N/A",
         city: profile?.city || "N/A",
@@ -630,6 +629,23 @@ export default function PatientHomeScreen() {
           doctor: data.errors.doctorId || prev.doctor,
           reason: data.errors.remarks || prev.reason,
         }));
+      } else if (error?.response?.status === 409) {
+        const conflictMsg =
+          data?.message ||
+          "This slot was just booked. Please choose another time.";
+        setBookingFormError(conflictMsg);
+        setSelectedTime(null);
+        Toast.show({
+          type: "error",
+          text1: "Slot Unavailable",
+          text2: conflictMsg,
+        });
+        if (selectedDate && bookingDoctorId) {
+          const dateStr = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, "0")}-${String(selectedDate.getDate()).padStart(2, "0")}`;
+          getAvailableSlots(bookingDoctorId, dateStr)
+            .then(setAvailableSlots)
+            .catch(() => {});
+        }
       } else {
         let errorMsg =
           data?.message ||
@@ -669,24 +685,26 @@ export default function PatientHomeScreen() {
   }, [doctorId, appointmentType, doctors]);
 
   useEffect(() => {
-    const fetchSlots = async () => {
-      if (selectedDate && bookingDoctorId) {
-        setLoadingSlots(true);
-        try {
-          const dateStr = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, "0")}-${String(selectedDate.getDate()).padStart(2, "0")}`;
-          const slots = await getAvailableSlots(bookingDoctorId, dateStr);
-          setAvailableSlots(slots);
-          setSelectedTime(null);
-        } catch (e) {
-          console.error("Failed to fetch slots", e);
-        } finally {
-          setLoadingSlots(false);
-        }
-      } else {
-        setAvailableSlots([]);
+    if (!selectedDate || !bookingDoctorId) {
+      setAvailableSlots([]);
+      return;
+    }
+    const dateStr = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, "0")}-${String(selectedDate.getDate()).padStart(2, "0")}`;
+    const fetchSlots = async (resetSelection = false) => {
+      if (resetSelection) setLoadingSlots(true);
+      try {
+        const slots = await getAvailableSlots(bookingDoctorId, dateStr);
+        setAvailableSlots(slots);
+        if (resetSelection) setSelectedTime(null);
+      } catch (e) {
+        console.error("Failed to fetch slots", e);
+      } finally {
+        if (resetSelection) setLoadingSlots(false);
       }
     };
-    fetchSlots();
+    fetchSlots(true);
+    const poll = setInterval(() => fetchSlots(false), 30000);
+    return () => clearInterval(poll);
   }, [selectedDate, bookingDoctorId]);
 
   const getUpcomingCount = () => {
@@ -818,6 +836,17 @@ export default function PatientHomeScreen() {
                 style={styles.iconBtn}
               >
                 <Ionicons name="refresh" size={18} color="#64748B" />
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => router.push("/patient/privacy-settings" as any)}
+                style={styles.iconBtn}
+                accessibilityLabel="Privacy Settings"
+              >
+                <Ionicons
+                  name="shield-checkmark-outline"
+                  size={18}
+                  color="#64748B"
+                />
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => router.push("/patient/notifications")}
@@ -1037,6 +1066,58 @@ export default function PatientHomeScreen() {
                 <Text style={styles.hintText}>
                   Email cannot be changed from this screen.
                 </Text>
+              </View>
+
+              <View style={{ marginBottom: 16 }}>
+                <Text style={styles.fieldLabel}>Phone Number</Text>
+                <View style={styles.pickerWrapperWithIcon}>
+                  <Ionicons
+                    name="call-outline"
+                    size={20}
+                    color="#64748B"
+                    style={styles.pickerLeftIcon}
+                  />
+                  <TextInput
+                    style={[
+                      styles.inputWithLeftIcon,
+                      { outlineStyle: "none" } as any,
+                    ]}
+                    placeholder="Enter 10-digit phone number"
+                    placeholderTextColor="#94A3B8"
+                    keyboardType="phone-pad"
+                    maxLength={10}
+                    value={phoneNumber}
+                    onChangeText={(text) =>
+                      setPhoneNumber(text.replace(/[^0-9]/g, ""))
+                    }
+                  />
+                </View>
+              </View>
+
+              <View style={{ marginBottom: 16 }}>
+                <Text style={styles.fieldLabel}>Emergency Contact Phone (Optional)</Text>
+                <View style={styles.pickerWrapperWithIcon}>
+                  <Ionicons
+                    name="call-outline"
+                    size={20}
+                    color="#64748B"
+                    style={styles.pickerLeftIcon}
+                  />
+                  <TextInput
+                    style={[
+                      styles.inputWithLeftIcon,
+                      { outlineStyle: "none" } as any,
+                    ]}
+                    placeholder="Enter 10-digit emergency phone number"
+                    placeholderTextColor="#94A3B8"
+                    keyboardType="phone-pad"
+                    maxLength={10}
+                    value={emergencyContactPhone}
+                    onChangeText={(text) =>
+                      setEmergencyContactPhone(text.replace(/[^0-9]/g, ""))
+                    }
+                  />
+                </View>
               </View>
 
               <View
@@ -1836,7 +1917,12 @@ export default function PatientHomeScreen() {
                       style={{ marginTop: 10 }}
                     />
                   ) : availableSlots.length > 0 ? (
-                    <View style={styles.slotsGrid}>
+                    <ScrollView
+                      style={{ maxHeight: 54 }}
+                      nestedScrollEnabled
+                      showsVerticalScrollIndicator={true}
+                    >
+                      <View style={styles.slotsGrid}>
                       {availableSlots.map((slotTime) => {
                         const isSelected =
                           selectedTime &&
@@ -1873,7 +1959,8 @@ export default function PatientHomeScreen() {
                           </TouchableOpacity>
                         );
                       })}
-                    </View>
+                      </View>
+                    </ScrollView>
                   ) : (
                     <Text style={styles.hintText}>
                       No available slots for the selected date.
