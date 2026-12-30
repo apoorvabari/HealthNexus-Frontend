@@ -376,6 +376,7 @@ export default function UnifiedLoginScreen() {
           text1: "Invalid Portal",
           text2: `You are a ${responseRole}, please login through the ${responseRole.toLowerCase()} portal.`,
         });
+        if (!useOtp) refreshCaptcha();
         setLoading(false);
         return;
       }
@@ -430,6 +431,9 @@ export default function UnifiedLoginScreen() {
         }
       }, 1000);
     } catch (error: any) {
+      if (!useOtp) {
+        refreshCaptcha();
+      }
       const data = error?.response?.data;
       const fieldErrors = data?.errors
         ? Object.values(data.errors).filter(Boolean).join(" ")

@@ -44,12 +44,19 @@ export type DoctorFilterKey =
 interface DoctorsTabProps {
   initialFilter?: DoctorFilterKey;
   initialSearch?: string;
+  hospitals?: { id: string; hospitalName: string }[];
+  activeHospitalId?: string;
+  onSelectHospital?: (hospitalId: string) => void;
 }
 
 export default function DoctorsTab({
   initialFilter,
   initialSearch,
+  hospitals = [],
+  activeHospitalId,
+  onSelectHospital,
 }: DoctorsTabProps = {}) {
+  const [hospitalMenuOpen, setHospitalMenuOpen] = useState(false);
   const [doctors, setDoctors] = useState<DoctorResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -713,12 +720,21 @@ export default function DoctorsTab({
           departmentIds: selectedDeptsByHospital[hospId] || [],
         });
       }
+      const totalDepartments = selectedHospitalIds.reduce(
+        (sum, hospId) => sum + (selectedDeptsByHospital[hospId]?.length || 0),
+        0,
+      );
       Toast.show({
         type: "success",
-        text1: "Assignments Updated",
+        text1:
+          selectedHospitalIds.length === 0 && toRemove.length > 0
+            ? "Hospital Assignment Removed"
+            : "Departments Updated",
         text2:
-          `Assigned to ${selectedHospitalIds.length} hospital(s)` +
-          (toRemove.length ? `, removed from ${toRemove.length}.` : "."),
+          selectedHospitalIds.length === 0 && toRemove.length > 0
+            ? `Removed from ${toRemove.length} hospital(s).`
+            : `Saved ${totalDepartments} department(s) across ${selectedHospitalIds.length} hospital(s)` +
+              (toRemove.length ? `, removed from ${toRemove.length}.` : "."),
       });
       setShowAssignModal(false);
       await fetchDoctors(searchQuery, page);
@@ -757,8 +773,121 @@ export default function DoctorsTab({
     <View style={styles.container}>
       {/* HEADER */}
 
-      <View style={styles.sectionHeader}>
+      <View
+        style={[
+          styles.sectionHeader,
+          {
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 10,
+            zIndex: 50,
+          },
+        ]}
+      >
         <Text style={styles.sectionTitle}>Manage Doctors</Text>
+        {hospitals.length > 1 && onSelectHospital && (
+          <View style={{ position: "relative", zIndex: 50 }}>
+            <TouchableOpacity
+              onPress={() => setHospitalMenuOpen((prev) => !prev)}
+              activeOpacity={0.75}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: "#CBD5E1",
+                backgroundColor: "#FFFFFF",
+                maxWidth: 260,
+              }}
+            >
+              <Ionicons name="business" size={15} color={AdminTheme.primary} />
+              <Text
+                numberOfLines={1}
+                style={{
+                  fontSize: 13,
+                  fontWeight: "600",
+                  color: "#0F172A",
+                  flexShrink: 1,
+                }}
+              >
+                {hospitals.find((h) => h.id === activeHospitalId)
+                  ?.hospitalName || "Select Hospital"}
+              </Text>
+              <Ionicons
+                name={hospitalMenuOpen ? "chevron-up" : "chevron-down"}
+                size={16}
+                color="#64748B"
+              />
+            </TouchableOpacity>
+
+            {hospitalMenuOpen && (
+              <View
+                style={{
+                  position: "absolute",
+                  top: "100%",
+                  right: 0,
+                  marginTop: 4,
+                  minWidth: 260,
+                  borderWidth: 1,
+                  borderColor: "#CBD5E1",
+                  borderRadius: 12,
+                  backgroundColor: "#FFFFFF",
+                  overflow: "hidden",
+                  zIndex: 100,
+                  elevation: 8,
+                  boxShadow: "0 8px 20px rgba(15, 23, 42, 0.14)",
+                } as any}
+              >
+                {hospitals.map((h) => {
+                  const selected = h.id === activeHospitalId;
+                  return (
+                    <TouchableOpacity
+                      key={h.id}
+                      onPress={() => {
+                        setHospitalMenuOpen(false);
+                        onSelectHospital(h.id);
+                      }}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        paddingHorizontal: 14,
+                        paddingVertical: 11,
+                        backgroundColor: selected
+                          ? AdminTheme.primaryBg
+                          : "#FFFFFF",
+                        borderBottomWidth: 1,
+                        borderBottomColor: "#F1F5F9",
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 13,
+                          fontWeight: selected ? "700" : "500",
+                          color: selected ? AdminTheme.primary : "#0F172A",
+                        }}
+                      >
+                        {h.hospitalName}
+                      </Text>
+                      {selected && (
+                        <Ionicons
+                          name="checkmark"
+                          size={16}
+                          color={AdminTheme.primary}
+                        />
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+          </View>
+        )}
       </View>
 
 

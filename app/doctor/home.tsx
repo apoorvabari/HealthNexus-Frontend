@@ -15,7 +15,9 @@ import Toast from "react-native-toast-message";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 
-import { getUserSession } from "../../src/storage/AuthStorage";
+import { getUserSession, getAuthToken } from "../../src/storage/AuthStorage";
+import { Client } from "@stomp/stompjs";
+import { API_BASE_URL } from "../../src/services/api";
 import {
   getDoctorByAccountId,
   DoctorResponse,
@@ -50,6 +52,8 @@ import {
 import {
   saveVisit,
   getConsultationByAppointmentId,
+  startConsultationTimer,
+  endConsultationTimer,
 } from "../../src/services/ConsultationService";
 import { doctorHomeStyles as styles } from "../../src/components/doctor/doctorHomeStyles";
 import DoctorHospitalSwitcher from "../../src/components/doctor/DoctorHospitalSwitcher";
@@ -69,6 +73,39 @@ export default function DoctorHomeScreen() {
 
   const [sessionUser, setSessionUser] = useState<any>(null);
   const [profile, setProfile] = useState<DoctorResponse | null>(null);
+
+  // Maintain STOMP WebSocket connection while doctor is logged in for live online/offline presence
+  useEffect(() => {
+    let stompClient: Client | null = null;
+    let active = true;
+
+    const connectPresence = async () => {
+      try {
+        const token = await getAuthToken();
+        if (!token || !active) return;
+        const wsUrl = API_BASE_URL.replace(/^http/i, "ws") + "/ws-healthnexus";
+        stompClient = new Client({
+          brokerURL: wsUrl,
+          connectHeaders: {
+            Authorization: `Bearer ${token}`,
+          },
+          reconnectDelay: 5000,
+        });
+        stompClient.activate();
+      } catch (err) {
+        console.error("Failed to connect doctor presence socket", err);
+      }
+    };
+
+    connectPresence();
+
+    return () => {
+      active = false;
+      if (stompClient) {
+        stompClient.deactivate();
+      }
+    };
+  }, []);
   const [affiliations, setAffiliations] = useState<DoctorAffiliationResponse[]>(
     [],
   );
@@ -285,7 +322,10 @@ export default function DoctorHomeScreen() {
   const getInConsultationCount = () =>
     queue.filter((q) => q.queueStatus === "IN_CONSULTATION").length;
   const getCompletedCount = () =>
-    queue.filter((q) => q.queueStatus === "COMPLETED").length;
+    Math.max(
+      appointments.filter((a) => a.appointmentStatus === "COMPLETED").length,
+      queue.filter((q) => q.queueStatus === "COMPLETED").length,
+    );
   const activeConsultation = queue.find(
     (q) => q.queueStatus === "IN_CONSULTATION",
   );
@@ -767,11 +807,11 @@ export default function DoctorHomeScreen() {
       return;
     }
     const lic = licenseNumber.trim();
-    if (lic.length < 3 || lic.length > 50) {
+    if (!/^[A-Za-z0-9]{1,10}$/.test(lic)) {
       Toast.show({
         type: "error",
         text1: "Validation",
-        text2: "License number must be between 3 and 50 characters.",
+        text2: "License number must be up to 10 alphanumeric characters.",
       });
       return;
     }
@@ -997,6 +1037,10 @@ export default function DoctorHomeScreen() {
       setLoading(true);
 
       await startConsultation(queueId);
+      const qItem = queue.find((q) => q.id === queueId);
+      if (qItem?.appointmentId) {
+        startConsultationTimer(qItem.appointmentId).catch(() => {});
+      }
 
       Toast.show({
         type: "success",
@@ -1019,7 +1063,25 @@ export default function DoctorHomeScreen() {
     try {
       setLoading(true);
       await completeConsultation(queueId);
-      Toast.show({ type: "success", text1: "Consultation Completed" });
+      const qItem = queue.find((q) => q.id === queueId);
+      let timerSubtitle: string | undefined;
+      if (qItem?.appointmentId) {
+        try {
+          const timerRes = await endConsultationTimer(qItem.appointmentId);
+          if (timerRes?.result === "EARLY") {
+            timerSubtitle = `Finished ${timerRes.deltaMinutes} min early`;
+          } else if (timerRes?.result === "OVERRUN") {
+            timerSubtitle = `Running ${timerRes.deltaMinutes} min late`;
+          }
+        } catch {
+          // Timer may not have been started for walk-in/legacy visits
+        }
+      }
+      Toast.show({
+        type: "success",
+        text1: "Consultation Completed",
+        ...(timerSubtitle ? { text2: timerSubtitle } : {}),
+      });
       await loadData(false);
     } catch (err: any) {
       Toast.show({

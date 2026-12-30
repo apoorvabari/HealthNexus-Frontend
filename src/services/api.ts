@@ -7,9 +7,20 @@ import {
 } from "../storage/AuthStorage";
 import { router } from "expo-router";
 
-const DEFAULT_API_BASE_URL = "http://localhost:8080";
+const getDefaultApiBaseUrl = () => {
+  if (
+    typeof window !== "undefined" &&
+    window.location?.hostname &&
+    window.location.hostname !== "localhost" &&
+    window.location.hostname !== "127.0.0.1"
+  ) {
+    return `${window.location.protocol}//${window.location.hostname}:8080`;
+  }
+  return "http://localhost:8080";
+};
+
 export const API_BASE_URL = (
-  process.env.EXPO_PUBLIC_API_URL?.trim() || DEFAULT_API_BASE_URL
+  process.env.EXPO_PUBLIC_API_URL?.trim() || getDefaultApiBaseUrl()
 ).replace(/\/+$/, "");
 
 const api = axios.create({
@@ -72,5 +83,21 @@ api.interceptors.response.use(
     return Promise.reject(error);
   },
 );
+
+export function getApiErrorMessage(
+  error: any,
+  fallback = "Something went wrong. Please try again.",
+): string {
+  if (!error?.response) {
+    return error?.message || "Cannot connect to server. Please check your network.";
+  }
+  const data = error.response.data;
+  if (data?.errors && typeof data.errors === "object") {
+    const joined = Object.values(data.errors).filter(Boolean).join(" ");
+    if (joined) return joined;
+  }
+  const raw = data?.message || data?.error || error.message || fallback;
+  return String(raw);
+}
 
 export default api;

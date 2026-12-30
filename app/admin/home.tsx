@@ -146,6 +146,9 @@ export default function AdminHomeScreen() {
             key={refreshKey}
             initialFilter={doctorsFilterPreset}
             initialSearch={doctorsSearchPreset}
+            hospitals={hospitals}
+            activeHospitalId={activeHospitalId}
+            onSelectHospital={handleSelectHospital}
           />
         );
       case "HOSPITALS":

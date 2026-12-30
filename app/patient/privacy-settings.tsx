@@ -114,17 +114,24 @@ export default function PatientPrivacySettings() {
     setSubmitting(true);
     setErrorBanner(null);
 
-    const payload: DoctorConsentRequest = {
-      doctorId: selectedDoctorId,
-      consentType: 'MEDICAL_RECORDS',
-      accessLevel: accessLevel,
-      status: 'GRANTED',
-    };
-
     try {
-      await ConsentService.grantConsent(payload);
+      await Promise.all([
+        ConsentService.updateConsent({
+          doctorId: selectedDoctorId,
+          consentType: 'MEDICAL_RECORD_SHARING',
+          status: 'GRANTED',
+        }),
+        ConsentService.updateConsent({
+          doctorId: selectedDoctorId,
+          consentType: 'PRESCRIPTION_ACCESS',
+          status: 'GRANTED',
+        }),
+      ]);
       setIsModalVisible(false);
-      Alert.alert('Success', 'Medical records access successfully granted.');
+      Alert.alert(
+        'Success',
+        'Medical record and prescription access granted for the selected doctor.',
+      );
       loadData();
     } catch (err: any) {
       const msg = err.response?.data?.message || 'Unable to update consent';
@@ -241,9 +248,17 @@ export default function PatientPrivacySettings() {
       return;
     }
 
+    const message = `Remove ${title}? You'll need to re-grant this permission before the system can coordinate your appointments and access your records.`;
+    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (window.confirm(message)) {
+        handleToggleStandardConsent(type, 'REVOKE');
+      }
+      return;
+    }
+
     Alert.alert(
       'Confirm Revocation',
-      `Remove ${title}? You'll need to re-grant this permission before the system can coordinate your appointments and access your records.`,
+      message,
       [
         { text: 'Cancel', style: 'cancel' },
         {

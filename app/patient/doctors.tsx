@@ -118,63 +118,100 @@ export default function PatientDoctorsScreen() {
     }
   };
 
-  useEffect(() => {
-    let stompClient: Client | null = null;
+  const refreshOnlineDoctors = async () => {
+    try {
+      const onlineIds = await getOnlineDoctors();
+      setOnlineDoctors(new Set(onlineIds));
+    } catch (error) {
+      console.error("Failed to refresh online doctors", error);
+    }
+  };
 
+  useEffect(() => {
     const initialise = async () => {
       setLoading(true);
-      await Promise.all([loadHospitals(), searchDoctors(0)]);
-
-      try {
-        const initialOnline = await getOnlineDoctors();
-        setOnlineDoctors(new Set(initialOnline));
-
-        const token = await getAuthToken();
-        if (token) {
-          const wsUrl = API_BASE_URL.replace(/^http/i, "ws") + "/ws-healthnexus";
-          stompClient = new Client({
-            brokerURL: wsUrl,
-            connectHeaders: {
-              Authorization: `Bearer ${token}`,
-            },
-            reconnectDelay: 5000,
-            onConnect: () => {
-              stompClient?.subscribe("/topic/doctor-presence", (message) => {
-                if (message.body) {
-                  try {
-                    const presenceEvent = JSON.parse(message.body);
-                    setOnlineDoctors((prev) => {
-                      const newSet = new Set(prev);
-                      if (presenceEvent.online) {
-                        newSet.add(presenceEvent.doctorId);
-                      } else {
-                        newSet.delete(presenceEvent.doctorId);
-                      }
-                      return newSet;
-                    });
-                  } catch {
-                    // Ignore malformed presence payload
-                  }
-                }
-              });
-            },
-          });
-          stompClient.activate();
-        }
-      } catch (error) {
-        console.error("Failed to load initial online doctors", error);
-      }
-
+      await Promise.all([
+        loadHospitals(),
+        searchDoctors(0),
+        refreshOnlineDoctors(),
+      ]);
       setLoading(false);
     };
     initialise();
 
+    // 30-second fallback poll to keep online/offline presence synchronized
+    const pollInterval = setInterval(refreshOnlineDoctors, 30000);
+    return () => clearInterval(pollInterval);
+  }, []);
+
+  // Subscribe to hospital-scoped doctor presence topic(s)
+  const targetHospitalIdsKey = useMemo(() => {
+    if (hospitalId) return hospitalId;
+    return hospitals
+      .map((h) => h.id)
+      .filter(Boolean)
+      .sort()
+      .join(",");
+  }, [hospitalId, hospitals]);
+
+  useEffect(() => {
+    if (!targetHospitalIdsKey) return;
+    let stompClient: Client | null = null;
+    let active = true;
+    const targetIds = targetHospitalIdsKey.split(",").filter(Boolean);
+
+    const connectPresence = async () => {
+      try {
+        const token = await getAuthToken();
+        if (!token || !active) return;
+        const wsUrl = API_BASE_URL.replace(/^http/i, "ws") + "/ws-healthnexus";
+        stompClient = new Client({
+          brokerURL: wsUrl,
+          connectHeaders: {
+            Authorization: `Bearer ${token}`,
+          },
+          reconnectDelay: 5000,
+          onConnect: () => {
+            targetIds.forEach((hId) => {
+              stompClient?.subscribe(
+                `/topic/hospital/${hId}/doctor-presence`,
+                (message) => {
+                  if (message.body) {
+                    try {
+                      const presenceEvent = JSON.parse(message.body);
+                      setOnlineDoctors((prev) => {
+                        const newSet = new Set(prev);
+                        if (presenceEvent.online) {
+                          newSet.add(presenceEvent.doctorId);
+                        } else {
+                          newSet.delete(presenceEvent.doctorId);
+                        }
+                        return newSet;
+                      });
+                    } catch {
+                      // Ignore malformed presence payload
+                    }
+                  }
+                },
+              );
+            });
+          },
+        });
+        stompClient.activate();
+      } catch (error) {
+        console.error("Failed to subscribe to doctor presence", error);
+      }
+    };
+
+    connectPresence();
+
     return () => {
+      active = false;
       if (stompClient) {
         stompClient.deactivate();
       }
     };
-  }, []);
+  }, [targetHospitalIdsKey]);
 
   useEffect(() => {
     loadDepartments(hospitalId);

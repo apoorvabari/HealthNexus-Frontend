@@ -21,6 +21,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { getUserSession } from "../../src/storage/AuthStorage";
 import DeleteProfileButton from "../../src/components/buttons/DeleteProfileButton";
+import CustomDatePicker from "../../src/components/inputs/CustomDatePicker";
 import {
   getReceptionistByAccountId,
   ReceptionistResponse,
@@ -85,6 +86,109 @@ export default function ReceptionistHomeScreen() {
   const [doctors, setDoctors] = useState<DoctorResponse[]>([]);
   const [patients, setPatients] = useState<PatientResponse[]>([]);
   const [selectedDoctorId, setSelectedDoctorId] = useState("");
+  const [doctorDropdownOpen, setDoctorDropdownOpen] = useState(false);
+  const [openModalDropdown, setOpenModalDropdown] = useState<string | null>(
+    null,
+  );
+
+  const renderContainedDropdown = (
+    key: string,
+    selectedValue: string,
+    placeholder: string,
+    options: { label: string; value: string }[],
+    onSelect: (val: string) => void,
+    emptyText = "No options available",
+  ) => {
+    const isOpen = openModalDropdown === key;
+    const selectedLabel =
+      options.find((o) => o.value === selectedValue)?.label || placeholder;
+    return (
+      <View>
+        <TouchableOpacity
+          onPress={() => setOpenModalDropdown(isOpen ? null : key)}
+          activeOpacity={0.75}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            borderWidth: 1,
+            borderColor: "#CBD5E1",
+            borderRadius: 12,
+            paddingHorizontal: 14,
+            paddingVertical: 12,
+            backgroundColor: "#FFFFFF",
+          }}
+        >
+          <Text
+            numberOfLines={1}
+            style={{
+              flex: 1,
+              fontSize: 14,
+              color: selectedValue ? "#0F172A" : "#64748B",
+            }}
+          >
+            {selectedLabel}
+          </Text>
+          <Ionicons
+            name={isOpen ? "chevron-up" : "chevron-down"}
+            size={18}
+            color="#64748B"
+          />
+        </TouchableOpacity>
+        {isOpen && (
+          <View
+            style={{
+              marginTop: 4,
+              borderWidth: 1,
+              borderColor: "#CBD5E1",
+              borderRadius: 12,
+              backgroundColor: "#F8FAFC",
+              maxHeight: 170,
+              overflow: "hidden",
+            }}
+          >
+            <ScrollView nestedScrollEnabled>
+              {options.length === 0 ? (
+                <Text style={{ padding: 12, fontSize: 13, color: "#64748B" }}>
+                  {emptyText}
+                </Text>
+              ) : (
+                options.map((opt) => {
+                  const selected = opt.value === selectedValue;
+                  return (
+                    <TouchableOpacity
+                      key={opt.value}
+                      onPress={() => {
+                        setOpenModalDropdown(null);
+                        onSelect(opt.value);
+                      }}
+                      style={{
+                        paddingHorizontal: 14,
+                        paddingVertical: 10,
+                        backgroundColor: selected ? "#EDE9FE" : "transparent",
+                        borderBottomWidth: 1,
+                        borderBottomColor: "#E2E8F0",
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 14,
+                          color: selected ? "#6D28D9" : "#0F172A",
+                          fontWeight: selected ? "600" : "400",
+                        }}
+                      >
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })
+              )}
+            </ScrollView>
+          </View>
+        )}
+      </View>
+    );
+  };
   const [selectedDoctorQueue, setSelectedDoctorQueue] = useState<
     QueueResponse[]
   >([]);
@@ -746,36 +850,105 @@ export default function ReceptionistHomeScreen() {
                   <Text style={styles.fieldLabel}>
                     Select Doctor to View Today{"'"}s Live Queue
                   </Text>
-                  <View style={styles.pickerWrapper}>
-                    <Picker
-                      selectedValue={selectedDoctorId}
-                      onValueChange={(val: any) => handleDoctorChange(val)}
-                      dropdownIconColor="#64748B"
-                      style={
-                        {
-                          color: "#0F172A",
-                          height: 50,
-                          borderWidth: 0,
-                          backgroundColor: "transparent",
-                          outlineStyle: "none",
-                        } as any
-                      }
+                  <TouchableOpacity
+                    onPress={() => setDoctorDropdownOpen((prev) => !prev)}
+                    activeOpacity={0.75}
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      borderWidth: 1,
+                      borderColor: "#CBD5E1",
+                      borderRadius: 12,
+                      paddingHorizontal: 14,
+                      paddingVertical: 12,
+                      backgroundColor: "#FFFFFF",
+                    }}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        flex: 1,
+                        fontSize: 14,
+                        color: selectedDoctorId ? "#0F172A" : "#64748B",
+                      }}
                     >
-                      <Picker.Item
-                        label="-- Select Doctor --"
-                        value=""
-                        color="#0F172A"
-                      />
-                      {doctors.map((d) => (
-                        <Picker.Item
-                          key={d.id}
-                          label={`Dr. ${d.accountName} (${d.specialization})`}
-                          value={d.id}
-                          color="#0F172A"
-                        />
-                      ))}
-                    </Picker>
-                  </View>
+                      {selectedDoctorId
+                        ? (() => {
+                            const doc = doctors.find(
+                              (d) => d.id === selectedDoctorId,
+                            );
+                            return doc
+                              ? `Dr. ${doc.accountName} (${doc.specialization})`
+                              : "-- Select Doctor --";
+                          })()
+                        : "-- Select Doctor --"}
+                    </Text>
+                    <Ionicons
+                      name={doctorDropdownOpen ? "chevron-up" : "chevron-down"}
+                      size={18}
+                      color="#64748B"
+                    />
+                  </TouchableOpacity>
+                  {doctorDropdownOpen && (
+                    <View
+                      style={{
+                        marginTop: 4,
+                        borderWidth: 1,
+                        borderColor: "#CBD5E1",
+                        borderRadius: 12,
+                        backgroundColor: "#F8FAFC",
+                        maxHeight: 200,
+                        overflow: "hidden",
+                      }}
+                    >
+                      <ScrollView nestedScrollEnabled>
+                        {doctors.length === 0 ? (
+                          <Text
+                            style={{
+                              padding: 12,
+                              fontSize: 13,
+                              color: "#64748B",
+                            }}
+                          >
+                            No doctors available for this hospital
+                          </Text>
+                        ) : (
+                          doctors.map((d) => {
+                            const selected = d.id === selectedDoctorId;
+                            return (
+                              <TouchableOpacity
+                                key={d.id}
+                                onPress={() => {
+                                  setDoctorDropdownOpen(false);
+                                  handleDoctorChange(d.id);
+                                }}
+                                style={{
+                                  paddingHorizontal: 14,
+                                  paddingVertical: 11,
+                                  backgroundColor: selected
+                                    ? "#EDE9FE"
+                                    : "transparent",
+                                  borderBottomWidth: 1,
+                                  borderBottomColor: "#E2E8F0",
+                                }}
+                              >
+                                <Text
+                                  style={{
+                                    fontSize: 14,
+                                    color: selected ? "#6D28D9" : "#0F172A",
+                                    fontWeight: selected ? "600" : "400",
+                                  }}
+                                >
+                                  Dr. {d.accountName} ({d.specialization})
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })
+                        )}
+                      </ScrollView>
+                    </View>
+                  )}
                 </View>
 
                 <View style={styles.queueHeaderRow}>
@@ -842,36 +1015,17 @@ export default function ReceptionistHomeScreen() {
 
               <View style={{ marginBottom: 16 }}>
                 <Text style={styles.fieldLabel}>Select Patient *</Text>
-                <View style={styles.pickerWrapper}>
-                  <Picker
-                    selectedValue={bookingPatientId}
-                    onValueChange={(val: any) => setBookingPatientId(val)}
-                    dropdownIconColor="#64748B"
-                    style={
-                      {
-                        color: "#0F172A",
-                        height: 50,
-                        borderWidth: 0,
-                        backgroundColor: "transparent",
-                        outlineStyle: "none",
-                      } as any
-                    }
-                  >
-                    <Picker.Item
-                      label="-- Select Patient --"
-                      value=""
-                      color="#64748B"
-                    />
-                    {patients.map((p) => (
-                      <Picker.Item
-                        key={p.id}
-                        label={`${p.accountName} (Code: ${p.patientCode})`}
-                        value={p.id}
-                        color="#0F172A"
-                      />
-                    ))}
-                  </Picker>
-                </View>
+                {renderContainedDropdown(
+                  "bookingPatient",
+                  bookingPatientId,
+                  "-- Select Patient --",
+                  patients.map((p) => ({
+                    label: `${p.accountName} (Code: ${p.patientCode})`,
+                    value: p.id,
+                  })),
+                  setBookingPatientId,
+                  "No patients available",
+                )}
                 {bookingPatientId &&
                   patients.find((p) => p.id === bookingPatientId)
                     ?.accountName === "Unknown Account" && (
@@ -932,10 +1086,35 @@ export default function ReceptionistHomeScreen() {
 
               <View style={{ marginBottom: 16 }}>
                 <Text style={styles.fieldLabel}>Select Doctor *</Text>
+                {renderContainedDropdown(
+                  "bookingDoctor",
+                  bookingDoctorId,
+                  "-- Select Doctor --",
+                  doctors.map((d) => ({
+                    label: `Dr. ${d.accountName} (${d.specialization})`,
+                    value: d.id,
+                  })),
+                  setBookingDoctorId,
+                  "No doctors available",
+                )}
+              </View>
+
+              <View style={{ marginBottom: 16 }}>
+                <CustomDatePicker
+                  label="Appointment Date *"
+                  value={bookingDate}
+                  onChange={setBookingDate}
+                  minimumDate={new Date()}
+                  placeholder="Select date"
+                />
+              </View>
+
+              <View style={{ marginBottom: 16 }}>
+                <Text style={styles.fieldLabel}>Appointment Time *</Text>
                 <View style={styles.pickerWrapper}>
                   <Picker
-                    selectedValue={bookingDoctorId}
-                    onValueChange={(val: any) => setBookingDoctorId(val)}
+                    selectedValue={bookingTime}
+                    onValueChange={(val: string) => setBookingTime(val)}
                     dropdownIconColor="#64748B"
                     style={
                       {
@@ -947,40 +1126,26 @@ export default function ReceptionistHomeScreen() {
                       } as any
                     }
                   >
-                    <Picker.Item
-                      label="-- Select Doctor --"
-                      value=""
-                      color="#64748B"
-                    />
-                    {doctors.map((d) => (
-                      <Picker.Item
-                        key={d.id}
-                        label={`Dr. ${d.accountName} (${d.specialization})`}
-                        value={d.id}
-                        color="#0F172A"
-                      />
-                    ))}
+                    <Picker.Item label="Select time slot..." value="" color="#94A3B8" />
+                    {Array.from({ length: (22 - 9) * 4 }, (_, i) => {
+                      const hour = 9 + Math.floor(i / 4);
+                      const min = (i % 4) * 15;
+                      const value = `${String(hour).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+                      const h12 = hour % 12 === 0 ? 12 : hour % 12;
+                      const ampm = hour < 12 ? "AM" : "PM";
+                      const label = `${h12}:${String(min).padStart(2, "0")} ${ampm}`;
+                      return (
+                        <Picker.Item
+                          key={value}
+                          label={label}
+                          value={value}
+                          color="#0F172A"
+                        />
+                      );
+                    })}
                   </Picker>
                 </View>
               </View>
-
-              <CustomInput
-                label="Appointment Date *"
-                value={bookingDate}
-                onChangeText={setBookingDate}
-                darkTheme={true}
-                placeholder="YYYY-MM-DD"
-                isDate={true}
-              />
-
-              <CustomInput
-                label="Appointment Time *"
-                value={bookingTime}
-                onChangeText={setBookingTime}
-                darkTheme={true}
-                placeholder="HH:MM"
-                isTime={true}
-              />
 
               <CustomInput
                 label="Reason for Visit"
