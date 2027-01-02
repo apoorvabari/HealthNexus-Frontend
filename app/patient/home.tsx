@@ -50,7 +50,15 @@ import {
 } from "../../src/services/HospitalService";
 
 import ConsentModal from "../../src/components/modals/ConsentModal";
-import { updateMyProfile } from "../../src/services/UserService";
+import { getMyProfile, updateMyProfile } from "../../src/services/UserService";
+import {
+  VIDEO_CONSULTATION_ENABLED,
+  VideoSignalMessage,
+  sendVideoSignal,
+  subscribeIncomingVideoCalls,
+} from "../../src/services/VideoSignalingService";
+import IncomingCallBanner from "../../src/components/video/IncomingCallBanner";
+import VideoConsultationModal from "../../src/components/video/VideoConsultationModal";
 
 export default function PatientHomeScreen() {
   const router = useRouter();
@@ -120,6 +128,42 @@ export default function PatientHomeScreen() {
   const [confirmedAppointment, setConfirmedAppointment] =
     useState<AppointmentResponse | null>(null);
   const [showConsentModal, setShowConsentModal] = useState(false);
+  const [incomingCall, setIncomingCall] = useState<VideoSignalMessage | null>(null);
+  const [acceptedCall, setAcceptedCall] = useState<{
+    appointmentId: string;
+    callSessionId?: string;
+    participantName: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const uid = sessionUser?.id;
+    if (!VIDEO_CONSULTATION_ENABLED || !uid) return;
+    let sub: { unsubscribe: () => void } | null = null;
+    let active = true;
+
+    subscribeIncomingVideoCalls(uid, (signal) => {
+      if (!active || signal.type !== "CALL_INVITE") return;
+      if (signal.senderUserId === uid) return;
+      if (acceptedCall) {
+        sendVideoSignal(signal.appointmentId, {
+          callSessionId: signal.callSessionId,
+          type: "CALL_BUSY",
+        }).catch(() => {});
+        return;
+      }
+      setIncomingCall(signal);
+    })
+      .then((s) => {
+        if (active) sub = s;
+        else s.unsubscribe();
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+      sub?.unsubscribe();
+    };
+  }, [sessionUser?.id, acceptedCall]);
   const [activeTab, setActiveTab] = useState<
     "Upcoming" | "Pending" | "Completed" | "Cancelled" | "No Show"
   >("Upcoming");
@@ -164,7 +208,23 @@ export default function PatientHomeScreen() {
         setFullName(
           `${session.firstName || ""} ${session.lastName || ""}`.trim(),
         );
-        setPhoneNumber(session.phoneNumber || session.phone || "");
+        const sessionPhone = session.phoneNumber || session.phone || "";
+        if (sessionPhone) {
+          setPhoneNumber(sessionPhone);
+        } else {
+          getMyProfile()
+            .then((u: any) => {
+              if (!isActive) return;
+              const accountPhone = u?.phoneNumber || u?.phone || "";
+              if (accountPhone) {
+                setPhoneNumber(accountPhone);
+                setSessionUser((prev: any) =>
+                  prev ? { ...prev, phoneNumber: accountPhone } : prev,
+                );
+              }
+            })
+            .catch(() => {});
+        }
       }
 
       if (session?.id) {
@@ -1070,28 +1130,47 @@ export default function PatientHomeScreen() {
 
               <View style={{ marginBottom: 16 }}>
                 <Text style={styles.fieldLabel}>Phone Number</Text>
-                <View style={styles.pickerWrapperWithIcon}>
+                <View
+                  style={[
+                    styles.pickerWrapperWithIcon,
+                    (sessionUser?.phoneNumber || sessionUser?.phone)
+                      ? { backgroundColor: "#F8FAFC" }
+                      : null,
+                  ]}
+                >
                   <Ionicons
                     name="call-outline"
                     size={20}
-                    color="#64748B"
+                    color={
+                      sessionUser?.phoneNumber || sessionUser?.phone
+                        ? "#94A3B8"
+                        : "#64748B"
+                    }
                     style={styles.pickerLeftIcon}
                   />
                   <TextInput
                     style={[
                       styles.inputWithLeftIcon,
-                      { outlineStyle: "none" } as any,
+                      (sessionUser?.phoneNumber || sessionUser?.phone)
+                        ? ({ color: "#94A3B8", outlineStyle: "none" } as any)
+                        : ({ outlineStyle: "none" } as any),
                     ]}
                     placeholder="Enter 10-digit phone number"
                     placeholderTextColor="#94A3B8"
                     keyboardType="phone-pad"
                     maxLength={10}
                     value={phoneNumber}
+                    editable={!(sessionUser?.phoneNumber || sessionUser?.phone)}
                     onChangeText={(text) =>
                       setPhoneNumber(text.replace(/[^0-9]/g, ""))
                     }
                   />
                 </View>
+                {sessionUser?.phoneNumber || sessionUser?.phone ? (
+                  <Text style={styles.hintText}>
+                    Phone number cannot be changed from this screen.
+                  </Text>
+                ) : null}
               </View>
 
               <View style={{ marginBottom: 16 }}>
@@ -2202,6 +2281,42 @@ export default function PatientHomeScreen() {
           onConsentDeclined={() => setShowConsentModal(false)}
           onClose={() => setShowConsentModal(false)}
         />
+        {VIDEO_CONSULTATION_ENABLED && incomingCall ? (
+          <IncomingCallBanner
+            visible={Boolean(incomingCall)}
+            callerName={incomingCall.senderName || "Doctor"}
+            callerRole="DOCTOR"
+            onAccept={() => {
+              setAcceptedCall({
+                appointmentId: incomingCall.appointmentId,
+                callSessionId: incomingCall.callSessionId,
+                participantName: incomingCall.senderName
+                  ? `Dr. ${incomingCall.senderName}`
+                  : "Doctor",
+              });
+              setIncomingCall(null);
+            }}
+            onDecline={() => {
+              sendVideoSignal(incomingCall.appointmentId, {
+                callSessionId: incomingCall.callSessionId,
+                type: "CALL_DECLINE",
+              }).catch(() => {});
+              setIncomingCall(null);
+            }}
+          />
+        ) : null}
+        {VIDEO_CONSULTATION_ENABLED && acceptedCall ? (
+          <VideoConsultationModal
+            visible={Boolean(acceptedCall)}
+            appointmentId={acceptedCall.appointmentId}
+            currentUserId={sessionUser?.id || ""}
+            role="PATIENT"
+            participantName={acceptedCall.participantName}
+            callSessionId={acceptedCall.callSessionId}
+            isCallee={true}
+            onClose={() => setAcceptedCall(null)}
+          />
+        ) : null}
       </LinearGradient>
     </SafeAreaView>
   );

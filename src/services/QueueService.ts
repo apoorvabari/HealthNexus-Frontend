@@ -73,3 +73,21 @@ export const skipQueuePatient = async (
   const response = await api.put<QueueResponse>(`/api/queue/skip/${queueId}`);
   return response.data;
 };
+
+export const checkInPatient = checkIn;
+
+export const getQueueByHospital = async (
+  _hospitalId?: string,
+): Promise<QueueResponse[]> => {
+  return getTodayQueue();
+};
+
+export const updateQueueStatus = async (
+  queueId: string,
+  status: string,
+): Promise<QueueResponse> => {
+  const response = await api.put<QueueResponse>(`/api/queue/${queueId}/status`, {
+    status,
+  });
+  return response.data;
+};

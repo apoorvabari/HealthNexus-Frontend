@@ -56,7 +56,7 @@ export default function RequestHospitalAccessModal({
       const res = await getPublicHospitals();
       // Filter out the hospital they are already in
       const filtered = res.filter(
-        (h) => !currentHospitalId || String(h.id) !== String(currentHospitalId)
+        (h: HospitalResponse) => !currentHospitalId || String(h.id) !== String(currentHospitalId)
       );
       setHospitals(filtered as any);
     } catch {

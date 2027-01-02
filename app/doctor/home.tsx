@@ -63,6 +63,14 @@ import DoctorConsultationWorkspace from "../../src/components/doctor/DoctorConsu
 import DoctorQueueSection from "../../src/components/doctor/DoctorQueueSection";
 import DoctorAppointmentsSection from "../../src/components/doctor/DoctorAppointmentsSection";
 import DoctorEditProfileModal from "../../src/components/doctor/DoctorEditProfileModal";
+import {
+  VIDEO_CONSULTATION_ENABLED,
+  VideoSignalMessage,
+  sendVideoSignal,
+  subscribeIncomingVideoCalls,
+} from "../../src/services/VideoSignalingService";
+import IncomingCallBanner from "../../src/components/video/IncomingCallBanner";
+import VideoConsultationModal from "../../src/components/video/VideoConsultationModal";
 
 export default function DoctorHomeScreen() {
   const router = useRouter();
@@ -186,6 +194,42 @@ export default function DoctorHomeScreen() {
     [],
   );
   const [savingEdit, setSavingEdit] = useState(false);
+  const [incomingCall, setIncomingCall] = useState<VideoSignalMessage | null>(null);
+  const [acceptedCall, setAcceptedCall] = useState<{
+    appointmentId: string;
+    callSessionId?: string;
+    participantName: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const uid = sessionUser?.id;
+    if (!VIDEO_CONSULTATION_ENABLED || !uid) return;
+    let sub: { unsubscribe: () => void } | null = null;
+    let active = true;
+
+    subscribeIncomingVideoCalls(uid, (signal) => {
+      if (!active || signal.type !== "CALL_INVITE") return;
+      if (signal.senderUserId === uid) return;
+      if (acceptedCall) {
+        sendVideoSignal(signal.appointmentId, {
+          callSessionId: signal.callSessionId,
+          type: "CALL_BUSY",
+        }).catch(() => {});
+        return;
+      }
+      setIncomingCall(signal);
+    })
+      .then((s) => {
+        if (active) sub = s;
+        else s.unsubscribe();
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+      sub?.unsubscribe();
+    };
+  }, [sessionUser?.id, acceptedCall]);
 
   const handleLogout = () => {
     router.push("/logout?role=doctor");
@@ -320,7 +364,10 @@ export default function DoctorHomeScreen() {
   const getWaitingCount = () =>
     queue.filter((q) => q.queueStatus === "WAITING").length;
   const getInConsultationCount = () =>
-    queue.filter((q) => q.queueStatus === "IN_CONSULTATION").length;
+    Math.max(
+      appointments.filter((a) => a.appointmentStatus === "IN_PROGRESS").length,
+      queue.filter((q) => q.queueStatus === "IN_CONSULTATION").length,
+    );
   const getCompletedCount = () =>
     Math.max(
       appointments.filter((a) => a.appointmentStatus === "COMPLETED").length,
@@ -1327,6 +1374,7 @@ export default function DoctorHomeScreen() {
                     activeConsultation ? (
                       <DoctorConsultationWorkspace
                         activeConsultation={activeConsultation}
+                        currentUserId={sessionUser?.id || ""}
                         loadingPatientData={loadingPatientData}
                         patientDataError={patientDataError}
                         onRetryPatientData={loadConsultationPatientData}
@@ -1361,7 +1409,10 @@ export default function DoctorHomeScreen() {
                   }
                 />
               ) : (
-                <DoctorAppointmentsSection appointments={appointments} />
+                <DoctorAppointmentsSection
+                  appointments={appointments}
+                  currentUserId={sessionUser?.id || ""}
+                />
               )}
             </>
           )}
@@ -1390,6 +1441,42 @@ export default function DoctorHomeScreen() {
         savingEdit={savingEdit}
         onSaveEdit={handleEditProfile}
       />
+
+      {VIDEO_CONSULTATION_ENABLED && incomingCall ? (
+        <IncomingCallBanner
+          visible={Boolean(incomingCall)}
+          callerName={incomingCall.senderName || "Patient"}
+          callerRole="PATIENT"
+          onAccept={() => {
+            setAcceptedCall({
+              appointmentId: incomingCall.appointmentId,
+              callSessionId: incomingCall.callSessionId,
+              participantName: incomingCall.senderName || "Patient",
+            });
+            setIncomingCall(null);
+          }}
+          onDecline={() => {
+            sendVideoSignal(incomingCall.appointmentId, {
+              callSessionId: incomingCall.callSessionId,
+              type: "CALL_DECLINE",
+            }).catch(() => {});
+            setIncomingCall(null);
+          }}
+        />
+      ) : null}
+
+      {VIDEO_CONSULTATION_ENABLED && acceptedCall ? (
+        <VideoConsultationModal
+          visible={Boolean(acceptedCall)}
+          appointmentId={acceptedCall.appointmentId}
+          currentUserId={sessionUser?.id || ""}
+          role="DOCTOR"
+          participantName={acceptedCall.participantName}
+          callSessionId={acceptedCall.callSessionId}
+          isCallee={true}
+          onClose={() => setAcceptedCall(null)}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }

@@ -170,6 +170,7 @@ export interface DoctorAffiliationResponse {
   doctorName?: string;
   hospitalId: string;
   hospitalName?: string;
+  hospitalCity?: string;
   departmentId?: string;
   departmentName?: string;
   consultationFee?: number;
@@ -188,9 +189,28 @@ export const getMyAffiliations = async (): Promise<
 
 export const switchActiveHospital = async (
   hospitalId: string,
+  _doctorId?: string,
 ): Promise<{ message: string; activeHospitalId: string }> => {
   const response = await api.put<{ message: string; activeHospitalId: string }>(
     `/api/doctors/active-hospital/${hospitalId}`,
   );
   return response.data;
+};
+
+export type DoctorAffiliation = DoctorAffiliationResponse;
+
+export const submitAffiliationRequest = async (data: any): Promise<any> => {
+  const response = await api.post("/api/doctors/affiliation-requests", data);
+  return response.data;
+};
+
+export const DoctorService = {
+  getAllDoctors,
+  getDoctorByAccountId,
+  getDoctorById,
+  createDoctorProfile,
+  updateDoctorProfile,
+  getMyAffiliations: (_doctorId?: string) => getMyAffiliations(),
+  switchActiveHospital,
+  submitAffiliationRequest,
 };

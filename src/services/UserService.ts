@@ -7,6 +7,8 @@ export const login = async (credentials: any): Promise<any> => {
 
 export interface CaptchaResponse {
   captchaChallengeId: string;
+  captchaId?: string;
+  id?: string;
   expression: string;
   num1: number;
   num2: number;
@@ -141,5 +143,22 @@ export const updateMyProfile = async (profileData: {
 
 export const deleteMyProfile = async (): Promise<{ message: string }> => {
   const response = await api.delete<{ message: string }>("/api/users/profile");
+  return response.data;
+};
+
+export const getUserProfile = getMyProfile;
+
+export const toggleTwoFactor = async (enabled: boolean): Promise<any> => {
+  const response = await api.put("/api/users/2fa", null, {
+    params: { enabled },
+  });
+  return response.data;
+};
+
+export const googleLogin = async (data: {
+  idToken: string;
+  role?: string;
+}): Promise<any> => {
+  const response = await api.post("/api/users/google-login", data);
   return response.data;
 };

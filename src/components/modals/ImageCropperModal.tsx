@@ -444,7 +444,7 @@ const styles = StyleSheet.create({
     position: "absolute",
   },
   dimmedOverlay: {
-    ...StyleSheet.absoluteFill,
+    ...StyleSheet.absoluteFillObject,
     backgroundColor: "rgba(0, 0, 0, 0.55)",
     alignItems: "center",
     justifyContent: "center",

@@ -73,3 +73,8 @@ export const deleteHospital = async (id: string): Promise<string> => {
   const response = await api.delete<string>(`/api/hospitals/${id}`);
   return response.data;
 };
+
+export const getPublicHospitals = async (): Promise<HospitalResponse[]> => {
+  const response = await api.get<HospitalResponse[]>("/api/hospitals/public");
+  return response.data;
+};

@@ -1,10 +1,12 @@
-import React from "react";
+import React, { useState } from "react";
 import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
 import Toast from "react-native-toast-message";
 
 import { QueueResponse } from "../../services/QueueService";
 import { MedicalRecordResponse } from "../../services/MedicalRecordService";
 import { PrescriptionResponse } from "../../services/PrescriptionService";
+import { VIDEO_CONSULTATION_ENABLED } from "../../services/VideoSignalingService";
+import VideoConsultationModal from "../video/VideoConsultationModal";
 import CustomInput from "../inputs/CustomInput";
 import PrimaryButton from "../buttons/PrimaryButton";
 import { doctorHomeStyles as styles } from "./doctorHomeStyles";
@@ -52,6 +54,7 @@ interface DoctorConsultationWorkspaceProps {
   visitSaved: boolean;
   onSaveVisit: () => void;
   onCompleteConsultation: (queueId: string) => void;
+  currentUserId?: string;
 }
 
 export default function DoctorConsultationWorkspace({
@@ -85,7 +88,10 @@ export default function DoctorConsultationWorkspace({
   visitSaved,
   onSaveVisit,
   onCompleteConsultation,
+  currentUserId = "",
 }: DoctorConsultationWorkspaceProps) {
+  const [showVideoModal, setShowVideoModal] = useState(false);
+
   return (
     <View style={styles.consultationWorkspace}>
       {/* Consultation Header */}
@@ -106,7 +112,38 @@ export default function DoctorConsultationWorkspace({
         <Text style={styles.activePatientLabel}>
           Appointment Ref: {activeConsultation.appointmentNumber || "N/A"}
         </Text>
+
+        {VIDEO_CONSULTATION_ENABLED && activeConsultation.appointmentId ? (
+          <TouchableOpacity
+            accessibilityRole="button"
+            onPress={() => setShowVideoModal(true)}
+            activeOpacity={0.85}
+            style={{
+              marginTop: 12,
+              backgroundColor: "#0D9488",
+              paddingVertical: 10,
+              paddingHorizontal: 16,
+              borderRadius: 10,
+              alignSelf: "flex-start",
+            }}
+          >
+            <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 13 }}>
+              📹 Video Consultation (Beta)
+            </Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
+
+      {VIDEO_CONSULTATION_ENABLED && activeConsultation.appointmentId ? (
+        <VideoConsultationModal
+          visible={showVideoModal}
+          appointmentId={activeConsultation.appointmentId}
+          currentUserId={currentUserId}
+          role="DOCTOR"
+          participantName={activeConsultation.patientName || "Patient"}
+          onClose={() => setShowVideoModal(false)}
+        />
+      ) : null}
 
       {/* Patient Information */}
       <View style={styles.workspaceSection}>
