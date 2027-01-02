@@ -10,6 +10,7 @@ export interface AppointmentRequest {
   appointmentTime?: string;
   appointmentType?: string;
   appointmentStatus?: string;
+  status?: string;
   consultationMode?: string;
   remarks?: string;
   reasonForVisit?: string;
@@ -32,8 +33,10 @@ export interface AppointmentResponse {
   appointmentTime?: string;
   appointmentType?: string;
   appointmentStatus?: string;
+  status?: string;
   consultationMode?: string;
   remarks?: string;
+  reasonForVisit?: string;
   message?: string;
   createdAt?: string;
   doctorSpecialization?: string;
@@ -84,6 +87,17 @@ export const updateAppointment = async (
 ): Promise<AppointmentResponse> => {
   const response = await api.put<AppointmentResponse>(
     `/api/appointments/${id}`,
+    data,
+  );
+  return response.data;
+};
+
+export const updateAppointmentAsPatient = async (
+  id: string,
+  data: Partial<AppointmentRequest>,
+): Promise<AppointmentResponse> => {
+  const response = await api.put<AppointmentResponse>(
+    `/api/appointments/patient/${id}`,
     data,
   );
   return response.data;
@@ -152,4 +166,27 @@ export const releaseSlotHold = async (
   await api.delete("/api/appointments/slots/hold", {
     params: { doctorId, date, time, ...(patientId ? { patientId } : {}) },
   });
+};
+
+export const getAppointmentsByReceptionist = getAllAppointments;
+
+export const AppointmentService = {
+  createAppointment,
+  getAppointmentById,
+  getAllAppointments,
+  updateAppointment,
+  updateAppointmentAsPatient,
+  deleteAppointment,
+  getTodayAppointments,
+  getAppointmentsByDoctor,
+  getAppointmentsByPatient,
+  getAvailableSlots,
+  getDoctorQueueStatus: async (doctorId: string, _date?: string) => {
+    const response = await api.get(`/api/queue/doctor/${doctorId}`);
+    return response.data;
+  },
+  addWalkInToQueue: async (data: any) => {
+    const response = await api.post("/api/appointments", data);
+    return response.data;
+  },
 };

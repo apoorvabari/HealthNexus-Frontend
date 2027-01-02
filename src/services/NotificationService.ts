@@ -39,7 +39,7 @@ export const getMyUnreadNotifications = async (): Promise<
 };
 
 export const markNotificationAsRead = async (
-  id: string,
+  id: string | number,
 ): Promise<NotificationResponse> => {
   const response = await api.patch<NotificationResponse>(
     `/api/notifications/${id}/read`,
@@ -54,4 +54,15 @@ export const markAllNotificationsAsRead = async (): Promise<{
     "/api/notifications/read-all",
   );
   return response.data;
+};
+
+export const NotificationService = {
+  getMyNotifications,
+  getMyUnreadNotifications,
+  getUnreadCount: async () => {
+    const unread = await getMyUnreadNotifications();
+    return { count: Array.isArray(unread) ? unread.length : 0 };
+  },
+  markAsRead: markNotificationAsRead,
+  markAllAsRead: markAllNotificationsAsRead,
 };

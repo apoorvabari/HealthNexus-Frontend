@@ -109,6 +109,46 @@ export const updateSessionHospital = async (
   }
 };
 
+export const getSelectedHospitalId = async (): Promise<string | null> => {
+  try {
+    const userJson = await getItem(USER_KEY);
+    if (!userJson) return null;
+    const user = JSON.parse(userJson);
+    return user?.activeHospitalId || user?.hospitalId || null;
+  } catch (error) {
+    console.error("Error getting selected hospital id:", error);
+    return null;
+  }
+};
+
 export const saveUserSession = saveSession;
 export const clearUserSession = clearSession;
 export const getSession = getUserSession;
+export const clearAuth = clearSession;
+export const setSelectedHospitalId = updateSessionHospital;
+
+export const setUserSession = async (user: any): Promise<void> => {
+  try {
+    const token = (await getItem(TOKEN_KEY)) || user?.token || "";
+    await setItem(TOKEN_KEY, token);
+    await setItem(USER_KEY, JSON.stringify(user));
+  } catch (error) {
+    console.error("Error setting user session:", error);
+  }
+};
+
+export const setRefreshToken = async (refreshToken: string): Promise<void> => {
+  try {
+    await setItem("@healthnexus_refresh_token", refreshToken);
+  } catch (error) {
+    console.error("Error saving refresh token:", error);
+  }
+};
+
+export const getUserProfilePic = async (userId: string): Promise<string | null> => {
+  return getItem(`@healthnexus_avatar_${userId}`);
+};
+
+export const saveUserProfilePic = async (userId: string, base64: string): Promise<void> => {
+  await setItem(`@healthnexus_avatar_${userId}`, base64);
+};

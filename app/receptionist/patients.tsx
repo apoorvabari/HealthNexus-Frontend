@@ -27,8 +27,18 @@ export default function ReceptionistPatientsScreen() {
   const fetchPatients = async (query = "", showLoading = true) => {
     try {
       if (showLoading) setLoading(true);
-      const res = await getAllPatients(query);
-      setPatients(Array.isArray(res) ? res : (res as any)?.content || []);
+      const res = await getAllPatients();
+      const all = Array.isArray(res) ? res : (res as any)?.content || [];
+      const q = query.trim().toLowerCase();
+      setPatients(
+        q
+          ? all.filter((p: any) =>
+              `${p.accountName || ""} ${p.firstName || ""} ${p.lastName || ""} ${p.email || ""} ${p.phoneNumber || ""}`
+                .toLowerCase()
+                .includes(q),
+            )
+          : all,
+      );
     } catch (err: any) {
       Toast.show({
         type: "error",

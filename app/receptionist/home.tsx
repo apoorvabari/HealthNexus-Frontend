@@ -52,10 +52,12 @@ import {
 } from "../../src/services/QueueService";
 import {
   createAppointment,
+  getAllAppointments,
   getTodayAppointments,
   AppointmentResponse,
   deleteAppointment,
 } from "../../src/services/AppointmentService";
+import PaginationControls from "../../src/components/ui/PaginationControls";
 import CustomInput from "../../src/components/inputs/CustomInput";
 import PrimaryButton from "../../src/components/buttons/PrimaryButton";
 
@@ -195,6 +197,11 @@ export default function ReceptionistHomeScreen() {
   const [todayAppointments, setTodayAppointments] = useState<
     AppointmentResponse[]
   >([]);
+  const [historyAppointments, setHistoryAppointments] = useState<
+    AppointmentResponse[]
+  >([]);
+  const [historyPage, setHistoryPage] = useState(0);
+  const HISTORY_PAGE_SIZE = 5;
 
   const [showBookingModal, setShowBookingModal] = useState(false);
   const [bookingPatientId, setBookingPatientId] = useState("");
@@ -226,7 +233,11 @@ export default function ReceptionistHomeScreen() {
     try {
       setLoading(true);
       const session = await getUserSession();
-      if (!session || (session.role || "").toUpperCase() !== "RECEPTIONIST") {
+      if (
+        !session ||
+        !session.token ||
+        (session.role || "").toUpperCase() !== "RECEPTIONIST"
+      ) {
         router.replace("/select-portal");
         return;
       }
@@ -265,6 +276,12 @@ export default function ReceptionistHomeScreen() {
 
       const appts = await getTodayAppointments();
       setTodayAppointments(appts);
+      try {
+        const allAppts = await getAllAppointments();
+        setHistoryAppointments(Array.isArray(allAppts) ? allAppts : []);
+      } catch {
+        setHistoryAppointments(appts || []);
+      }
     } catch (err: any) {
       Toast.show({
         type: "error",
@@ -302,6 +319,12 @@ export default function ReceptionistHomeScreen() {
       // Refresh data
       const appts = await getTodayAppointments();
       setTodayAppointments(appts);
+      try {
+        const allAppts = await getAllAppointments();
+        setHistoryAppointments(Array.isArray(allAppts) ? allAppts : []);
+      } catch {
+        setHistoryAppointments(appts || []);
+      }
       if (selectedDoctorId) {
         const q = await getTodayQueueByDoctor(selectedDoctorId);
         setSelectedDoctorQueue(q);
@@ -613,6 +636,12 @@ export default function ReceptionistHomeScreen() {
       Toast.show({ type: "success", text1: "Appointment Cancelled" });
       const appts = await getTodayAppointments();
       setTodayAppointments(appts);
+      try {
+        const allAppts = await getAllAppointments();
+        setHistoryAppointments(Array.isArray(allAppts) ? allAppts : []);
+      } catch {
+        setHistoryAppointments(appts || []);
+      }
     } catch (err: any) {
       Toast.show({
         type: "error",
@@ -986,6 +1015,80 @@ export default function ReceptionistHomeScreen() {
                       </View>
                     ))}
                   </View>
+                )}
+              </View>
+
+              {/* Appointment History (5 per page) */}
+              <View style={[styles.sectionCard, { marginTop: 16 }]}>
+                <Text style={styles.sectionTitle}>
+                  Appointment History ({historyAppointments.length})
+                </Text>
+                {historyAppointments.length === 0 ? (
+                  <View style={styles.emptyCard}>
+                    <Text style={styles.emptyText}>
+                      No appointment history found yet.
+                    </Text>
+                  </View>
+                ) : (
+                  <>
+                    <View style={{ gap: 10 }}>
+                      {historyAppointments
+                        .slice(
+                          historyPage * HISTORY_PAGE_SIZE,
+                          historyPage * HISTORY_PAGE_SIZE + HISTORY_PAGE_SIZE,
+                        )
+                        .map((item) => (
+                          <View
+                            key={item.id}
+                            style={[
+                              styles.queueCard,
+                              {
+                                flexDirection: "row",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                                width: "100%",
+                                paddingHorizontal: 14,
+                                paddingVertical: 12,
+                              },
+                            ]}
+                          >
+                            <View style={{ flex: 1, alignItems: "flex-start", paddingRight: 12 }}>
+                              <Text style={[styles.apptNum, { textAlign: "left" }]}>
+                                {item.patientName || "Patient"} ·{" "}
+                                {item.appointmentNumber}
+                              </Text>
+                              <Text
+                                style={{
+                                  fontSize: 12,
+                                  color: "#64748B",
+                                  marginTop: 2,
+                                  textAlign: "left",
+                                }}
+                              >
+                                Dr. {item.doctorName || "—"} ·{" "}
+                                {item.appointmentDate} at {item.appointmentTime}
+                              </Text>
+                            </View>
+                            <View style={{ alignItems: "flex-end", gap: 4 }}>
+                              <Text style={styles.statusBadge}>
+                                {item.appointmentStatus}
+                              </Text>
+                              <Text style={{ fontSize: 11, color: "#64748B", fontWeight: "600" }}>
+                                {item.appointmentType}
+                              </Text>
+                            </View>
+                          </View>
+                        ))}
+                    </View>
+                    <PaginationControls
+                      currentPage={historyPage}
+                      totalPages={Math.ceil(
+                        historyAppointments.length / HISTORY_PAGE_SIZE,
+                      )}
+                      totalElements={historyAppointments.length}
+                      onPageChange={setHistoryPage}
+                    />
+                  </>
                 )}
               </View>
             </>

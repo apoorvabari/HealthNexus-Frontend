@@ -62,3 +62,20 @@ export const updateReceptionistProfile = async (
 };
 
 export const registerReceptionist = createReceptionistProfile;
+
+export const getCurrentReceptionistProfile = async (): Promise<ReceptionistResponse> => {
+  const response = await api.get<ReceptionistResponse>("/api/receptionists/me");
+  return response.data;
+};
+
+export const updateCurrentReceptionistProfile = async (
+  data: any,
+): Promise<ReceptionistResponse> => {
+  const response = await api.put<ReceptionistResponse>("/api/receptionists/me", data);
+  return response.data;
+};
+
+export const registerWalkInPatient = async (data: any): Promise<any> => {
+  const response = await api.post("/api/receptionists/register-walkin", data);
+  return response.data;
+};

@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useCallback } from "react";
 import {
   View,
@@ -20,9 +21,18 @@ import { getMyPatientProfile } from "../../src/services/PatientService";
 import {
   getAppointmentsByPatient,
   deleteAppointment,
-  updateAppointment,
+  updateAppointmentAsPatient,
   AppointmentResponse,
 } from "../../src/services/AppointmentService";
+import {
+  VIDEO_CONSULTATION_ENABLED,
+  VideoSignalMessage,
+  generateCallSessionId,
+  sendVideoSignal,
+  subscribeIncomingVideoCalls,
+} from "../../src/services/VideoSignalingService";
+import VideoConsultationModal from "../../src/components/video/VideoConsultationModal";
+import IncomingCallBanner from "../../src/components/video/IncomingCallBanner";
 
 // ─────────────────────────────────────────────
 //  Types
@@ -35,7 +45,7 @@ const TABS: { key: TabKey; label: string; icon: string }[] = [
   { key: "CANCELLED", label: "Cancelled", icon: "close-circle-outline" },
 ];
 
-const UPCOMING_STATUSES = new Set(["SCHEDULED", "CHECKED_IN"]);
+const UPCOMING_STATUSES = new Set(["SCHEDULED", "CHECKED_IN", "IN_PROGRESS"]);
 
 // ─────────────────────────────────────────────
 //  Main Screen
@@ -44,6 +54,11 @@ export default function PatientAppointmentsScreen() {
   const router = useRouter();
 
   const [patientId, setPatientId] = useState<string | null>(null);
+  const [accountId, setAccountId] = useState<string>("");
+  const [videoAppt, setVideoAppt] = useState<AppointmentResponse | null>(null);
+  const [activeCallSessionId, setActiveCallSessionId] = useState<string | undefined>(undefined);
+  const [isCallee, setIsCallee] = useState(false);
+  const [incomingInvite, setIncomingInvite] = useState<VideoSignalMessage | null>(null);
   const [appointments, setAppointments] = useState<AppointmentResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -75,6 +90,9 @@ export default function PatientAppointmentsScreen() {
       const profile = await getMyPatientProfile();
       if (!isActive) return;
       setPatientId(profile.id);
+      if ((profile as any).accountId) {
+        setAccountId((profile as any).accountId);
+      }
       const data = await getAppointmentsByPatient(profile.id);
       if (!isActive) return;
       // Secondary client-side guard: only show appointments belonging to this patient.
@@ -101,6 +119,35 @@ export default function PatientAppointmentsScreen() {
       isActive = false;
     };
   }, [loadAppointments]);
+
+  useEffect(() => {
+    if (!VIDEO_CONSULTATION_ENABLED || !accountId) return;
+    let sub: { unsubscribe: () => void } | null = null;
+    let active = true;
+
+    subscribeIncomingVideoCalls(accountId, (signal) => {
+      if (!active || signal.type !== "CALL_INVITE") return;
+      if (signal.senderUserId === accountId) return;
+      if (videoAppt) {
+        sendVideoSignal(signal.appointmentId, {
+          callSessionId: signal.callSessionId,
+          type: "CALL_BUSY",
+        }).catch(() => {});
+        return;
+      }
+      setIncomingInvite(signal);
+    })
+      .then((s) => {
+        if (active) sub = s;
+        else s.unsubscribe();
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+      sub?.unsubscribe();
+    };
+  }, [accountId, videoAppt]);
 
   // ── Filter by tab ─────────────────────────
   const filtered = [...appointments]
@@ -152,16 +199,12 @@ export default function PatientAppointmentsScreen() {
 
       // Backend @NotNull: hospitalId, departmentId, doctorId, patientId, appointmentType
       // Must be sent on every PUT, not just the changed fields.
-      await updateAppointment(rescheduleAppt.id, {
-        hospitalId: rescheduleAppt.hospitalId,
-        departmentId: rescheduleAppt.departmentId,
-        doctorId: rescheduleAppt.doctorId,
-        patientId: rescheduleAppt.patientId,
-        appointmentType: rescheduleAppt.appointmentType,
+      const normalizedTime = timeStr.length > 5 ? timeStr.slice(0, 5) : timeStr;
+      await updateAppointmentAsPatient(rescheduleAppt.id, {
+        appointmentDate: dateStr,
+        appointmentTime: normalizedTime,
         consultationMode: rescheduleAppt.consultationMode,
         remarks: rescheduleAppt.remarks,
-        appointmentDate: dateStr,
-        appointmentTime: timeStr,
       });
 
       Toast.show({
@@ -296,6 +339,19 @@ export default function PatientAppointmentsScreen() {
             appt={appt}
             cancellingId={cancellingId}
             onViewDetails={() => setDetailAppt(appt)}
+            onVideoCall={() => {
+              if (videoAppt) {
+                Toast.show({
+                  type: "info",
+                  text1: "Call Already Active",
+                  text2: "End the current video call before starting another.",
+                });
+                return;
+              }
+              setActiveCallSessionId(generateCallSessionId());
+              setIsCallee(false);
+              setVideoAppt(appt);
+            }}
             onCancel={() => handleCancel(appt.id)}
             onReschedule={() => {
               setRescheduleAppt(appt);
@@ -577,6 +633,63 @@ export default function PatientAppointmentsScreen() {
       </Modal>
 
       {/* ── Reschedule Modal ──────────────── */}
+      {VIDEO_CONSULTATION_ENABLED && incomingInvite ? (
+        <IncomingCallBanner
+          visible={Boolean(incomingInvite)}
+          callerName={incomingInvite.senderName || "Doctor"}
+          callerRole="DOCTOR"
+          onAccept={() => {
+            if (videoAppt) {
+              Toast.show({
+                type: "info",
+                text1: "Already in a Call",
+                text2: "End the active call before accepting another.",
+              });
+              return;
+            }
+            const matched = appointments.find(
+              (a) => a.id === incomingInvite.appointmentId,
+            );
+            const target: AppointmentResponse =
+              matched ||
+              ({
+                id: incomingInvite.appointmentId,
+                doctorName: incomingInvite.senderName || "Doctor",
+              } as AppointmentResponse);
+            setActiveCallSessionId(incomingInvite.callSessionId);
+            setIsCallee(true);
+            setIncomingInvite(null);
+            setVideoAppt(target);
+          }}
+          onDecline={() => {
+            sendVideoSignal(incomingInvite.appointmentId, {
+              callSessionId: incomingInvite.callSessionId,
+              type: "CALL_DECLINE",
+            }).catch(() => {});
+            setIncomingInvite(null);
+          }}
+        />
+      ) : null}
+      {VIDEO_CONSULTATION_ENABLED && videoAppt ? (
+        <VideoConsultationModal
+          visible={Boolean(videoAppt)}
+          appointmentId={videoAppt.id}
+          currentUserId={accountId}
+          role="PATIENT"
+          participantName={
+            videoAppt.doctorName
+              ? `Dr. ${videoAppt.doctorName}`
+              : "Doctor"
+          }
+          callSessionId={activeCallSessionId}
+          isCallee={isCallee}
+          onClose={() => {
+            setVideoAppt(null);
+            setActiveCallSessionId(undefined);
+            setIsCallee(false);
+          }}
+        />
+      ) : null}
       <Modal
         visible={Boolean(rescheduleAppt)}
         transparent
@@ -778,12 +891,14 @@ function AppointmentCard({
   appt,
   cancellingId,
   onViewDetails,
+  onVideoCall,
   onCancel,
   onReschedule,
 }: {
   appt: AppointmentResponse;
   cancellingId: string | null;
   onViewDetails: () => void;
+  onVideoCall: () => void;
   onCancel: () => void;
   onReschedule: () => void;
 }) {
@@ -860,6 +975,33 @@ function AppointmentCard({
         </TouchableOpacity>
         {isActive && (
           <>
+            {VIDEO_CONSULTATION_ENABLED &&
+              appt.appointmentStatus === "IN_PROGRESS" && (
+              <TouchableOpacity
+                accessibilityRole="button"
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
+                  backgroundColor: "#0D9488",
+                  paddingVertical: 7,
+                  paddingHorizontal: 12,
+                  borderRadius: 8,
+                }}
+                onPress={onVideoCall}
+              >
+                <Ionicons name="videocam" size={14} color="#FFFFFF" />
+                <Text
+                  style={{
+                    color: "#FFFFFF",
+                    fontSize: 12,
+                    fontWeight: "700",
+                  }}
+                >
+                  Video Call
+                </Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
               style={styles.rescheduleBtn}
               onPress={onReschedule}

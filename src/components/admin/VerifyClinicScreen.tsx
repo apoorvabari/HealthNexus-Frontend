@@ -14,7 +14,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import Toast from "react-native-toast-message";
 import { AdminTheme } from "../../constants/adminTheme";
-import { HospitalResponse, verifyHospital } from "../../services/HospitalService";
+import { HospitalResponse } from "../../services/HospitalService";
+import { updateHospitalVerification } from "../../services/AdminService";
 
 interface VerifyClinicScreenProps { 
   hospitalData?: HospitalResponse | null;
@@ -57,7 +58,12 @@ export default function VerifyClinicScreen({
 
       // Attempt backend API call if valid UUID, otherwise fallback gracefully
       if (hospitalData?.id) {
-        await verifyHospital(hospitalData.id, decision, remarks, verifyDetails, verifyLocation);
+        await updateHospitalVerification(hospitalData.id, {
+          verificationStatus: decision,
+          detailsVerified: verifyDetails,
+          locationVerified: verifyLocation,
+          verificationRemarks: remarks,
+        });
       }
 
       Toast.show({

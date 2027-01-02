@@ -2,6 +2,13 @@ import { Platform } from "react-native";
 import Toast from "react-native-toast-message";
 
 import { googleLogin as apiGoogleLogin } from "./UserService";
+import { setRefreshToken, setSelectedHospitalId } from "../storage/AuthStorage";
+import {
+  isFirebaseConfigured,
+  getSafeAuth,
+  getSafeGoogleProvider,
+} from "../firebase/firebaseConfig";
+import { signInWithPopup } from "firebase/auth";
 import { saveSession } from "../storage/AuthStorage";
 import { getMyPatientProfile } from "./PatientService";
 
@@ -64,12 +71,10 @@ export const processPostLogin = async ({
       lastLogin: response.lastLogin,
     });
     if (response.refreshToken) {
-      const { setRefreshToken } = await import("../storage/AuthStorage");
       await setRefreshToken(response.refreshToken);
     }
     const assignedHospitalId = response.hospitalId || response.hospital?.id;
     if (assignedHospitalId) {
-      const { setSelectedHospitalId } = await import("../storage/AuthStorage");
       await setSelectedHospitalId(String(assignedHospitalId));
     }
   }
@@ -119,9 +124,6 @@ export const signInWithGoogle = async (role: string): Promise<any> => {
   let idToken: string | undefined;
 
   if (Platform.OS === "web") {
-    const { isFirebaseConfigured, getSafeAuth, getSafeGoogleProvider } = await import("../firebase/firebaseConfig");
-    const { signInWithPopup } = await import("firebase/auth");
-
     if (!isFirebaseConfigured()) {
       Toast.show({
         type: "error",
